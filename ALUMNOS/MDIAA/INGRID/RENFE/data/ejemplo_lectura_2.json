@@ -1,0 +1,13 @@
+{
+  "header": {"gtfsRealtimeVersion": "2.0", "timestamp": "1794494900"},
+  "entity": [
+    {"id": "VP_90001", "vehicle": {"trip": {"tripId": "9000112026-11-12"}, "currentStatus": "IN_TRANSIT_TO", "vehicle": {"id": "90001", "label": "90001"}, "position": {"latitude": 40.504, "longitude": -3.495}, "stopId": "00010"}},
+    {"id": "VP_90003", "vehicle": {"trip": {"tripId": "9000312026-11-12"}, "currentStatus": "IN_TRANSIT_TO", "vehicle": {"id": "90003", "label": "90003"}, "position": {"latitude": 40.5, "longitude": -3.5}, "stopId": "00010"}},
+    {"id": "VP_90010", "vehicle": {"trip": {"tripId": "9001012026-11-12"}, "currentStatus": "IN_TRANSIT_TO", "vehicle": {"id": "90010", "label": "90010"}, "position": {"latitude": 39.903, "longitude": -0.1}, "stopId": "00020"}},
+    {"id": "VP_90021", "vehicle": {"trip": {"tripId": "9002112026-11-12"}, "currentStatus": "IN_TRANSIT_TO", "vehicle": {"id": "90021", "label": "90021"}, "position": {"latitude": 39.905, "longitude": -0.0995}, "stopId": "00021"}},
+    {"id": "VP_90030", "vehicle": {"trip": {"tripId": "9003012026-11-12"}, "currentStatus": "STOPPED_AT", "vehicle": {"id": "90030", "label": "90030"}, "position": {"latitude": 37.39, "longitude": -5.975}, "stopId": "00030"}},
+    {"id": "VP_90041", "vehicle": {"trip": {"tripId": "9004112026-11-12"}, "currentStatus": "IN_TRANSIT_TO", "vehicle": {"id": "90041", "label": "90041"}, "position": {"latitude": 37.392, "longitude": -5.975}, "stopId": "00030"}},
+    {"id": "VP_90050", "vehicle": {"trip": {"tripId": "9005012026-11-12"}, "currentStatus": "STOPPED_AT", "vehicle": {"id": "90050", "label": "90050"}, "position": {"latitude": 39.466, "longitude": -0.377}, "stopId": "00040"}},
+    {"id": "VP_90051", "vehicle": {"trip": {"tripId": "9005112026-11-12"}, "currentStatus": "STOPPED_AT", "vehicle": {"id": "90051", "label": "90051"}, "position": {"latitude": 39.466, "longitude": -0.377}, "stopId": "00040"}}
+  ]
+}
