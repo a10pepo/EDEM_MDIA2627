@@ -1,8 +1,16 @@
 # =============================================================================
-# FASE 3 - Colector + PostgreSQL
-# Arrancar (desde RENFE/):   docker compose up --build
+# FASES 3 y 4 - Colector + PostgreSQL
+# Arrancar todo (desde RENFE/):   docker compose up -d
 # Necesita un fichero .env (copia de .env.example) con la contrasena de la BD.
 # =============================================================================
+
+# Configuracion de logs comun: como mucho 3 ficheros de 10 MB por servicio
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
 
   # ---------------------------------------------------------------------------
@@ -10,6 +18,7 @@ services:
   # ---------------------------------------------------------------------------
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-renfe}
       POSTGRES_USER: ${DB_USER:-renfe}
@@ -17,12 +26,20 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data                       # datos persistentes
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro  # esquema inicial
+    healthcheck:                        # FASE 4: "esta lista para aceptar conexiones?"
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
 
   # ---------------------------------------------------------------------------
   # Colector de posiciones (nuestra imagen de la Fase 2)
   # ---------------------------------------------------------------------------
   collector:
     build: ./collector
+    restart: unless-stopped             # FASE 4: si se cae, Docker lo vuelve a arrancar
     environment:
       DB_HOST: db                       # el nombre del servicio de arriba
       DB_PORT: 5432
@@ -34,7 +51,9 @@ services:
     volumes:
       - ./data:/data:ro                 # datos de ejemplo (para tests y --sample)
     depends_on:
-      - db
+      db:
+        condition: service_healthy      # FASE 4: espera a que la BD este LISTA
+    logging: *default-logging
 
 volumes:
   pgdata:
