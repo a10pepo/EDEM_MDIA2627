@@ -1,6 +1,7 @@
 # =============================================================================
-# FASES 3 y 4 - Colector + PostgreSQL
+# FASES 3, 4 y 5 - PostgreSQL + Colector + Backend
 # Arrancar todo (desde RENFE/):   docker compose up -d
+# API y documentacion Swagger:    http://localhost:8000/docs
 # Necesita un fichero .env (copia de .env.example) con la contrasena de la BD.
 # =============================================================================
 
@@ -53,6 +54,34 @@ services:
     depends_on:
       db:
         condition: service_healthy      # FASE 4: espera a que la BD este LISTA
+    logging: *default-logging
+
+  # ---------------------------------------------------------------------------
+  # Backend FastAPI (FASE 5): lee la BD y la ofrece como API
+  # ---------------------------------------------------------------------------
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-renfe}
+      DB_USER: ${DB_USER:-renfe}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en el fichero .env}
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}
+      MAX_POSITION_AGE_SECONDS: ${MAX_POSITION_AGE_SECONDS:-300}
+    ports:
+      - "8000:8000"                     # http://localhost:8000/docs desde tu Mac
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     logging: *default-logging
 
 volumes:
