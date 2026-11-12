@@ -1,0 +1,40 @@
+# =============================================================================
+# FASE 3 - Colector + PostgreSQL
+# Arrancar (desde RENFE/):   docker compose up --build
+# Necesita un fichero .env (copia de .env.example) con la contrasena de la BD.
+# =============================================================================
+services:
+
+  # ---------------------------------------------------------------------------
+  # Base de datos PostgreSQL
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-renfe}
+      POSTGRES_USER: ${DB_USER:-renfe}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en el fichero .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data                       # datos persistentes
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro  # esquema inicial
+
+  # ---------------------------------------------------------------------------
+  # Colector de posiciones (nuestra imagen de la Fase 2)
+  # ---------------------------------------------------------------------------
+  collector:
+    build: ./collector
+    environment:
+      DB_HOST: db                       # el nombre del servicio de arriba
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-renfe}
+      DB_USER: ${DB_USER:-renfe}
+      DB_PASSWORD: ${DB_PASSWORD:?Falta DB_PASSWORD en el fichero .env}
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-30}
+    volumes:
+      - ./data:/data:ro                 # datos de ejemplo (para tests y --sample)
+    depends_on:
+      - db
+
+volumes:
+  pgdata:

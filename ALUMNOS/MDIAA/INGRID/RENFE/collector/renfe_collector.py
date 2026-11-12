@@ -1,9 +1,10 @@
 """
-renfe_collector.py - FASE 1
-===========================
+renfe_collector.py - FASES 1 y 3
+================================
 Lee las posiciones GPS de los trenes AV/LD/MD de Renfe (GTFS Realtime, JSON)
 y genera una alerta cuando dos trenes distintos estan a menos de
-ALERT_DISTANCE_METERS metros.
+ALERT_DISTANCE_METERS metros. Si DB_HOST esta definida (Fase 3), guarda
+posiciones y alertas en PostgreSQL.
 
 Cada alerta se clasifica segun nuestras hipotesis:
   H1. Solo consideramos alcance (mismo sentido), no choque frontal.
@@ -33,6 +34,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import requests
+
+from db import Store
 
 
 # =============================================================================
@@ -86,7 +89,8 @@ class ProximityAlert:
     longitude_2: float
     distance_meters: float
     threshold_meters: float
-    captured_at: datetime
+    captured_at: datetime                 # hora en que la detectamos
+    position_timestamp: datetime | None   # hora del feed (para deduplicar en SQL)
     # --- Contexto segun nuestras hipotesis (no filtra nada) ---
     status_1: str | None
     status_2: str | None
@@ -357,6 +361,8 @@ def find_alerts(positions: list[TrainPosition], threshold: float,
         d = haversine_meters(a.latitude, a.longitude, b.latitude, b.longitude)
         if d >= threshold:                            # alerta solo si d < umbral
             continue
+        if b.vehicle_id < a.vehicle_id:               # pareja siempre ordenada:
+            a, b = b, a                               # (A,B) y (B,A) son la misma
         consecutive = are_consecutive(a.vehicle_id, b.vehicle_id)
         direction, source = same_direction(a, b)
         category = classify(a, b, d, direction)
@@ -370,6 +376,7 @@ def find_alerts(positions: list[TrainPosition], threshold: float,
             distance_meters=round(d, 1),
             threshold_meters=threshold,
             captured_at=captured_at,
+            position_timestamp=a.position_timestamp,
             status_1=a.current_status, status_2=b.current_status,
             heading_1=a.heading_deg, heading_2=b.heading_deg,
             consecutive_numbers=consecutive,
@@ -392,7 +399,8 @@ def describe(al: ProximityAlert) -> str:
 # =============================================================================
 # PASO 10 - UN CICLO COMPLETO Y EL BUCLE
 # =============================================================================
-def run_once(state: CollectorState, sample_path: str | None = None):
+def run_once(state: CollectorState, sample_path: str | None = None,
+             store: Store | None = None):
     """Una lectura completa. Devuelve (posiciones, alertas)."""
     received_at = datetime.now(timezone.utc)
     feed = load_sample(sample_path) if sample_path else fetch_feed(FEED_URL)
@@ -421,6 +429,11 @@ def run_once(state: CollectorState, sample_path: str | None = None):
     for al in alerts:
         log.warning(describe(al))
     log.info("%d alertas con umbral %.0f m", len(alerts), ALERT_DISTANCE_METERS)
+
+    if store is not None:                             # FASE 3: guardar en SQL
+        new_positions, new_alerts = store.save(positions, alerts)
+        log.info("Guardado en BD: %d posiciones nuevas, %d alertas nuevas",
+                 new_positions, new_alerts)
     return positions, alerts
 
 
@@ -432,6 +445,9 @@ def main():
                         help="usar ficheros JSON locales (uno por lectura, en orden)")
     args = parser.parse_args()
     state = CollectorState()
+    store = Store.from_env()                          # None si no hay DB_HOST
+    if store is not None and not store.connect():
+        raise SystemExit(1)                           # sin BD no tiene sentido seguir
 
     log.info("Umbral: %.0f m | Intervalo: %d s | Fuente: %s",
              ALERT_DISTANCE_METERS, POLL_INTERVAL_SECONDS,
@@ -440,16 +456,16 @@ def main():
     if args.sample:
         for i, path in enumerate(args.sample, start=1):
             log.info("===== Lectura %d: %s =====", i, path)
-            run_once(state, path)
+            run_once(state, path, store)
         return
 
     if args.once:
-        run_once(state)
+        run_once(state, store=store)
         return
 
     while True:
         try:
-            run_once(state)
+            run_once(state, store=store)
         except Exception:                             # que nada tumbe el bucle
             log.exception("Error inesperado en el ciclo")
         time.sleep(POLL_INTERVAL_SECONDS)
