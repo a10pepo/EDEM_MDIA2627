@@ -1,0 +1,462 @@
+<!doctype html>
+<!--
+  mappa.html — la pagina della mappa. NON si apre con doppio clic:
+  la serve renfe_map.py all'indirizzo http://localhost:8000
+  Ogni 15 secondi chiede al server i treni e gli avvisi e ridisegna la mappa.
+-->
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mappa Treni Renfe</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  /* ---------- Colori (tema chiaro e scuro) ---------- */
+  :root {
+    --bg: #f6f6f4;
+    --panel: #ffffff;
+    --text: #1d1d1f;
+    --muted: #6b6b70;
+    --border: #e3e3e0;
+    --hover: #f1f1ee;
+    --moving: #6b2c91;       /* treno in movimento (viola Renfe) */
+    --stopped: #8a8a90;      /* treno fermo in stazione */
+    --warn: #d97706;         /* avviso normale */
+    --danger: #dc2626;       /* avviso "stessa direzione" */
+    --ok: #16a34a;
+    --trail: #6b2c91;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111113; --panel: #1b1b1e; --text: #ececee; --muted: #9a9aa2;
+      --border: #2c2c31; --hover: #25252a; --moving: #c58af0; --stopped: #77777f;
+      --warn: #f59e0b; --danger: #f87171; --ok: #4ade80; --trail: #c58af0;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111113; --panel: #1b1b1e; --text: #ececee; --muted: #9a9aa2;
+    --border: #2c2c31; --hover: #25252a; --moving: #c58af0; --stopped: #77777f;
+    --warn: #f59e0b; --danger: #f87171; --ok: #4ade80; --trail: #c58af0;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: grid; grid-template-columns: 340px 1fr; height: 100vh;
+  }
+  #map { height: 100%; background: var(--bg); }
+  .basemap { filter: saturate(0.35) brightness(1.03); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .basemap { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.3); }
+  }
+  :root[data-theme="dark"] .basemap { filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.3); }
+
+  /* ---------- Pannello laterale ---------- */
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  header { padding: 16px 16px 12px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 17px; margin: 0; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .status { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
+  .dot.stale { background: var(--warn); }
+  .dot.error { background: var(--danger); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--border); }
+  .stat { padding: 10px 16px; }
+  .stat + .stat { border-left: 1px solid var(--border); }
+  .stat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11px; color: var(--muted); }
+  .stat.danger b { color: var(--danger); }
+
+  .search { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .search input {
+    width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font: inherit;
+  }
+  .search input:focus { outline: 2px solid var(--moving); outline-offset: -1px; }
+
+  .scroll { overflow-y: auto; flex: 1; min-height: 0; }
+  h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+    margin: 0; padding: 14px 16px 6px; position: sticky; top: 0; background: var(--panel); z-index: 1;
+  }
+  .item {
+    display: block; width: 100%; text-align: left; border: 0; background: none; color: inherit; font: inherit;
+    padding: 8px 16px; cursor: pointer; border-left: 3px solid transparent;
+  }
+  .item:hover, .item:focus-visible { background: var(--hover); outline: none; }
+  .item.selected { background: var(--hover); border-left-color: var(--moving); }
+  .item .top { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .item .meta { color: var(--muted); font-size: 12px; }
+  .alert-item.danger { border-left-color: var(--danger); }
+  .alert-item.warn { border-left-color: var(--warn); }
+  .alert-item .dist { font-variant-numeric: tabular-nums; }
+  .alert-item.danger .dist { color: var(--danger); }
+  .alert-item.warn .dist { color: var(--warn); }
+  .empty { padding: 6px 16px 10px; color: var(--muted); font-size: 12px; }
+
+  .legend { padding: 10px 16px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .sw.line { width: 14px; height: 3px; border-radius: 2px; }
+
+  /* ---------- Popup di Leaflet nel tema ---------- */
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--panel); color: var(--text); }
+  .leaflet-popup-content { margin: 12px 14px; font: 13px/1.45 system-ui, sans-serif; }
+  .pop h3 { margin: 0 0 6px; font-size: 14px; }
+  .pop table { border-collapse: collapse; }
+  .pop td { padding: 1px 10px 1px 0; vertical-align: top; }
+  .pop td:first-child { color: var(--muted); }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+  .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--muted); }
+  .leaflet-control-attribution a { color: var(--muted); }
+
+  .banner {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    background: var(--panel); border: 1px solid var(--danger); color: var(--text);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; max-width: calc(100% - 32px);
+    box-shadow: 0 4px 14px rgba(0,0,0,.12);
+  }
+  .banner[hidden] { display: none; }
+  main { position: relative; min-height: 0; }
+
+  /* ---------- Telefono: mappa sopra, pannello sotto ---------- */
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 55vh 45vh; }
+    main { grid-row: 1; }
+    aside { grid-row: 2; border-right: 0; border-top: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+
+<aside>
+  <header>
+    <h1>Treni Renfe · Larga Distancia</h1>
+    <div class="sub">Posizioni salvate da renfe_collector.py</div>
+    <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">Caricamento…</span></div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><b id="statTrains">–</b><span>treni</span></div>
+    <div class="stat"><b id="statAlerts">–</b><span>avvisi ora</span></div>
+    <div class="stat danger"><b id="statSame">–</b><span>stessa direz.</span></div>
+  </div>
+
+  <div class="search">
+    <input id="search" type="search" placeholder="Cerca matricola, servizio o stazione…" autocomplete="off">
+  </div>
+
+  <div class="scroll" id="scroll">
+    <h2>Avvisi attuali</h2>
+    <div id="alertList"></div>
+    <h2>Treni</h2>
+    <div id="trainList"></div>
+  </div>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--moving)"></i>in viaggio</span>
+    <span><i class="sw" style="background:var(--stopped)"></i>fermo in stazione</span>
+    <span><i class="sw line" style="background:var(--danger)"></i>stessa direzione</span>
+    <span><i class="sw line" style="background:var(--warn)"></i>altro avviso</span>
+  </div>
+</aside>
+
+<main>
+  <div id="map"></div>
+  <div class="banner" id="banner" hidden></div>
+</main>
+
+<script>
+// =============================================================================
+// IMPOSTAZIONI
+// =============================================================================
+const REFRESH_MS = 15000;          // ogni quanto ricarichiamo i dati (come il collettore)
+const STALE_AFTER_S = 60;          // dopo quanti secondi senza dati nuovi diciamo "dati vecchi"
+
+// =============================================================================
+// MAPPA
+// =============================================================================
+const map = L.map("map", { zoomControl: true, preferCanvas: true }).setView([40.2, -3.7], 6);
+
+// Sfondo: la mappa di OpenStreetMap (gratis, senza chiave). Nel tema scuro
+// la "invertiamo" con un filtro CSS (vedi .basemap nello stile).
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19, className: "basemap",
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+// Se il computer passa da tema chiaro a scuro, ricoloriamo i treni.
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => render());
+
+// Tre "strati" separati, così possiamo svuotarli uno alla volta.
+const alertLayer = L.layerGroup().addTo(map);   // linee tra i treni vicini
+const trainLayer = L.layerGroup().addTo(map);   // i pallini dei treni
+const trailLayer = L.layerGroup().addTo(map);   // la scia del treno selezionato
+
+// =============================================================================
+// STATO DELLA PAGINA
+// =============================================================================
+let trains = [];            // ultimi treni ricevuti
+let alerts = [];            // avvisi attuali
+let selectedId = null;      // matricola del treno selezionato (o null)
+let firstLoad = true;
+const markers = new Map();  // matricola → pallino sulla mappa
+
+// =============================================================================
+// FUNZIONI DI SUPPORTO
+// =============================================================================
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const isStopped = (t) => t.prev_station && t.prev_station === t.next_station;
+const isSameDirection = (a) => (a.reason || "").startsWith("STESSA DIREZIONE");
+
+// Evita che testo dal DB venga interpretato come HTML.
+function esc(value) {
+  return String(value ?? "–").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function timeOf(iso) {
+  return iso ? new Date(iso).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
+}
+
+function ago(iso) {
+  if (!iso) return "–";
+  const s = Math.max(0, Math.round((Date.now() - new Date(iso)) / 1000));
+  if (s < 60) return `${s} s fa`;
+  if (s < 3600) return `${Math.round(s / 60)} min fa`;
+  return `${Math.round(s / 3600)} h fa`;
+}
+
+// Matricole coinvolte negli avvisi attuali → per colorarle in rosso/arancio.
+function alertLevelByTrain() {
+  const level = new Map();
+  for (const a of alerts) {
+    const value = isSameDirection(a) ? "danger" : "warn";
+    for (const id of [a.vehicle_a, a.vehicle_b]) {
+      if (level.get(id) !== "danger") level.set(id, value);
+    }
+  }
+  return level;
+}
+
+function matchesSearch(t, q) {
+  if (!q) return true;
+  return [t.vehicle_id, t.trip_id, t.route, t.prev_station, t.next_station]
+    .some((v) => v && String(v).toLowerCase().includes(q));
+}
+
+// =============================================================================
+// SCARICARE I DATI DAL SERVER (renfe_map.py)
+// =============================================================================
+async function getJSON(url) {
+  const response = await fetch(url, { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `errore ${response.status}`);
+  return data;
+}
+
+async function refresh() {
+  try {
+    const [trainData, alertData] = await Promise.all([getJSON("/api/trains"), getJSON("/api/alerts")]);
+    trains = trainData.trains;
+    alerts = alertData.current;
+    showStatus(trainData.status.last_received);
+    document.getElementById("banner").hidden = true;
+    render();
+    if (selectedId) loadTrail(selectedId);
+
+    // Al primo caricamento inquadriamo tutti i treni.
+    if (firstLoad && trains.length) {
+      map.fitBounds(L.latLngBounds(trains.map((t) => [t.latitude, t.longitude])), { padding: [30, 30] });
+      firstLoad = false;
+    }
+  } catch (error) {
+    showError(error.message);
+  }
+}
+
+function showStatus(lastReceived) {
+  const dot = document.getElementById("statusDot");
+  const text = document.getElementById("statusText");
+  if (!lastReceived) {
+    dot.className = "dot error";
+    text.textContent = "Nessun dato nel database: avvia renfe_collector.py";
+    return;
+  }
+  const ageS = (Date.now() - new Date(lastReceived)) / 1000;
+  if (ageS > STALE_AFTER_S) {
+    dot.className = "dot stale";
+    text.textContent = `Dati vecchi: ultimo giro ${ago(lastReceived)} (collettore fermo?)`;
+  } else {
+    dot.className = "dot live";
+    text.textContent = `In diretta · ultimo giro alle ${timeOf(lastReceived)}`;
+  }
+}
+
+function showError(message) {
+  document.getElementById("statusDot").className = "dot error";
+  document.getElementById("statusText").textContent = "Errore di collegamento";
+  const banner = document.getElementById("banner");
+  banner.textContent = `⚠ ${message}`;
+  banner.hidden = false;
+}
+
+// =============================================================================
+// DISEGNARE
+// =============================================================================
+function render() {
+  const q = document.getElementById("search").value.trim().toLowerCase();
+  const levels = alertLevelByTrain();
+  const colors = { moving: cssVar("--moving"), stopped: cssVar("--stopped"), danger: cssVar("--danger"), warn: cssVar("--warn") };
+  const byId = new Map(trains.map((t) => [t.vehicle_id, t]));
+
+  // --- Numeri in alto ---
+  document.getElementById("statTrains").textContent = trains.length;
+  document.getElementById("statAlerts").textContent = alerts.length;
+  document.getElementById("statSame").textContent = alerts.filter(isSameDirection).length;
+
+  // --- Linee degli avvisi ---
+  alertLayer.clearLayers();
+  for (const a of alerts) {
+    const ta = byId.get(a.vehicle_a), tb = byId.get(a.vehicle_b);
+    if (!ta || !tb) continue;
+    L.polyline([[ta.latitude, ta.longitude], [tb.latitude, tb.longitude]], {
+      color: isSameDirection(a) ? colors.danger : colors.warn, weight: 4, opacity: 0.9, bubblingMouseEvents: false,
+    }).bindTooltip(`${Math.round(a.distance_m)} m · ${esc(a.reason)}`).addTo(alertLayer);
+  }
+
+  // --- Pallini dei treni ---
+  // Non li ricreiamo da zero a ogni giro (si chiuderebbe il popup aperto):
+  // spostiamo quelli che esistono, creiamo i nuovi, togliamo gli scomparsi.
+  for (const [id, marker] of markers) {
+    if (!byId.has(id)) { trainLayer.removeLayer(marker); markers.delete(id); }
+  }
+  for (const t of trains) {
+    const level = levels.get(t.vehicle_id);
+    const visible = matchesSearch(t, q);
+    const selected = t.vehicle_id === selectedId;
+    const style = {
+      radius: selected ? 9 : level ? 7 : 5.5,
+      color: level ? colors[level] : selected ? colors.moving : "#fff",
+      weight: level || selected ? 3 : 1.5,
+      fillColor: isStopped(t) ? colors.stopped : colors.moving,
+      fillOpacity: visible ? 0.95 : 0.15,
+      opacity: visible ? 1 : 0.2,
+    };
+    let marker = markers.get(t.vehicle_id);
+    if (!marker) {
+      const id = t.vehicle_id;
+      marker = L.circleMarker([t.latitude, t.longitude], { ...style, bubblingMouseEvents: false })
+        .bindTooltip(`${esc(id)} · servizio ${esc(t.trip_id)}`, { direction: "top", offset: [0, -6] })
+        .bindPopup(() => popupHtml(trains.find((x) => x.vehicle_id === id) || t))
+        .on("click", () => selectTrain(id, false))
+        .addTo(trainLayer);
+      markers.set(id, marker);
+    } else {
+      marker.setLatLng([t.latitude, t.longitude]).setStyle(style).setRadius(style.radius);
+      marker.setTooltipContent(`${esc(t.vehicle_id)} · servizio ${esc(t.trip_id)}`);
+      if (marker.isPopupOpen()) marker.setPopupContent(popupHtml(t));
+    }
+    if (selected || level) marker.bringToFront();
+  }
+
+  renderLists(q, levels);
+}
+
+function popupHtml(t) {
+  const [origin, destination] = (t.route || "–-–").split("-");
+  return `<div class="pop">
+    <h3>Treno ${esc(t.vehicle_id)}</h3>
+    <table>
+      <tr><td>Servizio</td><td>${esc(t.trip_id)}</td></tr>
+      <tr><td>Rotta</td><td>${esc(origin)} → ${esc(destination)}</td></tr>
+      <tr><td>Stato</td><td>${isStopped(t) ? `fermo in stazione ${esc(t.prev_station)}` : `in viaggio ${esc(t.prev_station)} → ${esc(t.next_station)}`}</td></tr>
+      <tr><td>Posizione delle</td><td>${timeOf(t.position_time)} (${ago(t.position_time)})</td></tr>
+      <tr><td>Coordinate</td><td>${t.latitude.toFixed(5)}, ${t.longitude.toFixed(5)}</td></tr>
+    </table>
+  </div>`;
+}
+
+function renderLists(q, levels) {
+  // --- Lista avvisi ---
+  const alertBox = document.getElementById("alertList");
+  const sorted = [...alerts].sort((a, b) => isSameDirection(b) - isSameDirection(a) || a.distance_m - b.distance_m);
+  alertBox.innerHTML = sorted.length ? "" : '<div class="empty">Nessun treno sotto la soglia di distanza.</div>';
+  for (const a of sorted) {
+    const btn = document.createElement("button");
+    btn.className = `item alert-item ${isSameDirection(a) ? "danger" : "warn"}`;
+    btn.innerHTML = `<div class="top"><span>${esc(a.vehicle_a)} ↔ ${esc(a.vehicle_b)}</span><span class="dist">${Math.round(a.distance_m)} m</span></div>
+      <div class="meta">${esc(a.reason)}${a.seconds_apart ? ` · posizioni a ${a.seconds_apart} s` : ""}</div>`;
+    btn.onclick = () => zoomToAlert(a);
+    alertBox.appendChild(btn);
+  }
+
+  // --- Lista treni (prima quelli con avvisi, poi per matricola) ---
+  const trainBox = document.getElementById("trainList");
+  const rank = (t) => ({ danger: 0, warn: 1 }[levels.get(t.vehicle_id)] ?? 2);
+  const list = trains.filter((t) => matchesSearch(t, q))
+    .sort((a, b) => rank(a) - rank(b) || String(a.vehicle_id).localeCompare(String(b.vehicle_id)));
+  trainBox.innerHTML = list.length ? "" : '<div class="empty">Nessun treno trovato.</div>';
+  for (const t of list) {
+    const btn = document.createElement("button");
+    btn.className = "item" + (t.vehicle_id === selectedId ? " selected" : "");
+    const level = levels.get(t.vehicle_id);
+    const badge = level ? `<span style="color:${cssVar(level === "danger" ? "--danger" : "--warn")}">●</span>` : "";
+    btn.innerHTML = `<div class="top"><span>${esc(t.vehicle_id)} ${badge}</span><span class="meta">${ago(t.position_time)}</span></div>
+      <div class="meta">Servizio ${esc(t.trip_id)} · ${isStopped(t) ? `fermo a ${esc(t.prev_station)}` : `${esc(t.prev_station)} → ${esc(t.next_station)}`}</div>`;
+    btn.onclick = () => selectTrain(t.vehicle_id, true);
+    trainBox.appendChild(btn);
+  }
+}
+
+// =============================================================================
+// INTERAZIONI
+// =============================================================================
+function selectTrain(id, fly) {
+  selectedId = id;
+  const t = trains.find((x) => x.vehicle_id === id);
+  render();
+  loadTrail(id);
+  if (t && fly) {
+    map.flyTo([t.latitude, t.longitude], Math.max(map.getZoom(), 11), { duration: 0.6 });
+    map.once("moveend", () => markers.get(id)?.openPopup());
+  }
+}
+
+function zoomToAlert(a) {
+  const pts = trains.filter((t) => t.vehicle_id === a.vehicle_a || t.vehicle_id === a.vehicle_b)
+    .map((t) => [t.latitude, t.longitude]);
+  if (pts.length) map.flyToBounds(L.latLngBounds(pts), { maxZoom: 15, padding: [80, 80], duration: 0.6 });
+}
+
+// La scia: le posizioni dell'ultima ora del treno selezionato.
+async function loadTrail(id) {
+  try {
+    const points = await getJSON(`/api/trail?vehicle=${encodeURIComponent(id)}`);
+    if (id !== selectedId) return;   // nel frattempo ne è stato scelto un altro
+    trailLayer.clearLayers();
+    if (points.length > 1) {
+      L.polyline(points.map((p) => [p.latitude, p.longitude]), {
+        color: cssVar("--trail"), weight: 3, opacity: 0.7, dashArray: "6 6",
+      }).addTo(trailLayer);
+    }
+  } catch { /* la scia è un extra: se non arriva, pazienza */ }
+}
+
+// Clic su un punto vuoto della mappa → deseleziona.
+map.on("click", () => { selectedId = null; trailLayer.clearLayers(); render(); });
+
+document.getElementById("search").addEventListener("input", render);
+
+// Carica subito i dati e poi ricarica tutto ogni 15 s.
+refresh();
+setInterval(refresh, REFRESH_MS);
+</script>
+</body>
+</html>

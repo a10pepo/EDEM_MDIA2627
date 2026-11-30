@@ -1,0 +1,23 @@
+services:
+  postgres:
+    image: postgres:17                  # immagine ufficiale di PostgreSQL, versione 17
+    container_name: renfe-postgres      # nome del container (lo vedi in Docker Desktop)
+    restart: unless-stopped             # si riavvia da solo quando riparte Docker
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: renfe                # il database viene creato automaticamente al primo avvio
+      # La password NON è scritta qui: Docker la prende dalla variabile
+      # d'ambiente DB_PASSWORD del tuo PC (la stessa che usa renfe_collector.py).
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Imposta prima la variabile DB_PASSWORD}
+    ports:
+      # "porta_sul_PC:porta_nel_container"
+      # 5432 sul PC è già usata dal Postgres installato su Windows, 5434 è occupata:
+      # usiamo la 5433.
+      - "5433:5432"
+    volumes:
+      # I dati vengono salvati in un "volume" Docker: sopravvivono se il
+      # container viene cancellato e ricreato.
+      - renfe_pgdata:/var/lib/postgresql/data
+
+volumes:
+  renfe_pgdata:
