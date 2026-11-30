@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-renfe}
+      POSTGRES_USER: ${DB_USER:-renfe}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el fichero .env (copia .env.example)}
+    volumes:
+      - db_data:/var/lib/postgresql/data                         # persistencia: los datos sobreviven a "docker compose down"
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro # crea las tablas la primera vez
+    ports:
+      - "127.0.0.1:${DB_HOST_PORT:-5434}:5432"                    # para conectarte desde tu PC (VS Code, DBeaver...). Solo localhost
+    healthcheck:                                                 # "lista" = acepta conexiones
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  collector:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy                               # no arranca hasta que la BD pase el healthcheck
+    environment:
+      DB_HOST: db                                                # nombre del servicio = nombre de host dentro de la red de compose
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-renfe}
+      DB_USER: ${DB_USER:-renfe}
+      DB_PASSWORD: ${DB_PASSWORD}
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-15}
+      MAP_OUTPUT: /app/output/mapa.html
+    volumes:
+      - ./output:/app/output                                     # el mapa aparece en la carpeta output/ de tu PC
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .                                                 # raiz del proyecto: la API necesita geo.py
+      dockerfile: api/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:-renfe}
+      DB_USER: ${DB_USER:-renfe}
+      DB_PASSWORD: ${DB_PASSWORD}
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}      # mismo umbral que el colector
+      FRESHNESS_SECONDS: ${FRESHNESS_SECONDS:-120}               # posicion "reciente" = menos de esta antiguedad
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"                  # Swagger en http://localhost:8000/docs
+    restart: unless-stopped
+
+volumes:
+  db_data:
