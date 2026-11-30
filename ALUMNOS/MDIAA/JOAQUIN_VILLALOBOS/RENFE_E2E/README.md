@@ -10,8 +10,9 @@ cp .env.example .env          # y cambia DB_PASSWORD
 docker compose up --build
 ```
 
+- **Aplicación: <http://localhost:8080>**
 - API y Swagger: <http://localhost:8000/docs>
-- Mapa de prueba: abre `output/mapa.html` en el navegador (se recarga solo cada 15 s).
+- Mapa de prueba (prototipo): `output/mapa.html`.
 
 ## Arquitectura
 
@@ -26,6 +27,8 @@ docker compose up --build
 | servicio `db` | PostgreSQL 16 con volumen `db_data` (persistencia) y *healthcheck* |
 | servicio `collector` | Imagen del `Dockerfile`; arranca solo cuando la BD está *healthy* |
 | servicio `api` | Imagen de `api/Dockerfile`; Swagger en `localhost:8000/docs`; *healthcheck* sobre `/health` |
+| `web/` | Frontend: `index.html`, `styles.css`, `app.js` (Leaflet) y `nginx.conf` |
+| servicio `web` | nginx en `localhost:8080`: sirve el frontend y reenvía `/api/*` a la API |
 
 Especificación de las fases 5 y 6: [`docs/especificacion.md`](docs/especificacion.md).
 
@@ -158,7 +161,7 @@ trenes en cian `#22d3ee`, trenes en alerta en rojo `#ff3b5c` y más grandes, lí
 Panel con nº de trenes, alertas, umbral, lista de alertas (de más cercana a más lejana), horas y aviso de datos orientativos.
 En móvil el panel pasa a la parte inferior.
 
-Es un HTML estático generado por el colector (no lee la base de datos). El frontend con API llegará en las Fases 5 y 6.
+Es un HTML estático generado por el colector (no lee la base de datos). Fue el prototipo del estilo; la aplicación real es el frontend de la Fase 6 (`localhost:8080`).
 
 ## Backend FastAPI (Fase 5)
 
@@ -185,6 +188,29 @@ Si la base de datos no responde, todos los endpoints devuelven **503** `{"detail
 docker compose logs -f api          # peticiones y errores de la API
 curl "localhost:8000/getDistancia/18770/18777"
 ```
+
+## Frontend (Fase 6)
+
+<http://localhost:8080>. Generado con ayuda de IA (Claude) y revisado; estilo "centro de control nocturno" descrito en [`docs/especificacion.md`](docs/especificacion.md).
+
+**Cómo funciona**
+- `nginx` sirve `web/` y reenvía `/api/*` a `api:8000`. El navegador solo habla con nginx: nunca ve la base de datos ni sus credenciales, y no hace falta CORS.
+- `app.js` pide `/api/getPosiciones` y `/api/getAlertas` cada 5 s. Renfe actualiza cada ~15 s, pero preguntando cada 5 s cada lectura nueva se detecta con poco retraso y la animación no va a tirones. Si la lectura no ha cambiado, no se repinta nada.
+- **Movimiento animado:** al llegar una lectura nueva, cada tren sale desde donde se está dibujando y llega a su nueva posición justo cuando toca la siguiente lectura (interpolación lineal con `requestAnimationFrame`). Se pinta una lectura "por detrás", así que el tren está siempre en movimiento, sin saltos. Va en línea recta, no por la vía.
+- Trenes nuevos aparecen con fundido; los que salen del feed se desvanecen. Los ~150 puntos se dibujan en `<canvas>` (`preferCanvas`) para que la animación sea fluida.
+- Trenes en alerta: rojos, más grandes y con halo pulsante (no se distinguen solo por el color), unidos por una línea discontinua con la distancia.
+- Panel: nº de trenes, alertas de la última lectura, umbral, alertas de la última lectura (de más cercana a más lejana) y parejas de los últimos 30 min. Clic en una alerta → el mapa encuadra la pareja. Clic en un tren → ficha con `/api/getTren/{id}`.
+- Horas en hora peninsular (`Europe/Madrid`).
+
+**Estados**
+
+| Situación | Qué se ve |
+|---|---|
+| API caída | Banda roja "Servicio no disponible · reintentando", punto rojo; se recupera sola |
+| Última lectura con más de `FRESHNESS_SECONDS` | Banda ámbar "Sin datos recientes · última lectura hace X", trenes atenuados |
+| Sin alertas | "Sin alertas en la última lectura" |
+
+**Escritorio:** mapa + panel lateral derecho. **Móvil (< 768 px):** mapa completo + panel inferior que se despliega al tocar la cabecera.
 
 ## Supuestos y decisiones
 

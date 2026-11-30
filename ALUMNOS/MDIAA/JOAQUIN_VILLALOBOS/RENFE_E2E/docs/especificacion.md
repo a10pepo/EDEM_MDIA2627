@@ -45,7 +45,7 @@ Pool de conexiones `psycopg_pool`, solo consultas de lectura. Todas las horas sa
 ## 3. Frontend (Fase 6)
 
 ### Comportamiento
-- Sondeo de `/api/getPosiciones` y `/api/getAlertas` cada **15 s** (configurable; no tiene sentido ir más rápido que el feed).
+- Sondeo de `/api/getPosiciones` y `/api/getAlertas` cada **5 s**. *(Cambiado el 30/11: con 15 s el retraso al detectar cada lectura variaba entre 0 y 15 s y los trenes iban a tirones.)*
 - **Movimiento animado:** cada marcador se interpola linealmente de su posición anterior a la nueva durante todo el intervalo, con `requestAnimationFrame`. Se pinta **una lectura por detrás** de la última recibida: así el tren está siempre en movimiento y nunca se queda quieto esperando datos (técnica habitual en mapas de flotas). Trayecto en línea recta, no por la vía.
 - Trenes nuevos aparecen con fundido; los que dejan de venir en el feed se desvanecen.
 - Si la pestaña está oculta, la animación se pausa y al volver se salta directamente a la posición actual.

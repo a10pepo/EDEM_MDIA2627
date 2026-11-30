@@ -1,5 +1,30 @@
 # Bitácora
 
+## 2026-11-30 — Fase 6: frontend con movimiento animado
+
+**Hecho**
+- `web/`: `index.html`, `styles.css`, `app.js` (Leaflet 1.9.4 desde cdnjs, sin build) y `nginx.conf`; servicio `web` (nginx 1.27) en `localhost:8080`, espera a que la API esté *healthy*. Los 4 servicios arrancan con `docker compose up`.
+- Trenes que se deslizan entre lecturas (interpolación una lectura por detrás), fundidos de entrada/salida, trenes en alerta rojos + más grandes + halo, líneas entre parejas, panel con KPIs, alertas actuales y de los últimos 30 min, ficha de tren al hacer clic, encuadre de la pareja al pulsar una alerta.
+- Escritorio (panel lateral) y móvil (panel inferior desplegable) revisados con capturas.
+- Comprobado: 76 de 140 trenes animándose a la vez durante los 16 s entre lecturas; API parada → banda roja y recuperación sola sin recargar.
+- Quitada la línea `"GOLAZO"` que se había colado al principio de `mapa.py`.
+
+**Decisiones y porqué**
+- nginx como proxy de `/api`: un solo origen, sin CORS y el navegador nunca ve la BD.
+- Canvas (`preferCanvas`) en vez de SVG: ~150 puntos redibujados 60 veces por segundo van fluidos.
+- La duración de cada animación es el tiempo real entre lecturas (5–30 s), no un valor fijo.
+
+**Problemas y solución**
+- Con la API parada no salía la banda roja: nginx esperaba 60 s a conectar y el `fetch` nunca fallaba → `proxy_connect_timeout 3s` + `AbortSignal.timeout(8000)` en el `fetch`.
+- nginx no arrancaba (bucle de reinicios) si la API estaba caída, porque resuelve `api` al iniciar → `resolver 127.0.0.11` + dirección en variable: se resuelve en cada petición y encuentra la API cuando vuelve.
+- Encuadre inicial con zoom máximo si la pestaña carga sin tamaño (en segundo plano) → vista inicial fija y `fitBounds` cuando el contenedor ya mide algo.
+- En móvil el panel tapaba media península → `fitBounds` con margen inferior igual a la altura del panel.
+- Revisión de Joaco: los trenes iban "rebotando". Causa: sondeo cada 15 s desacompasado con el feed → la lectura nueva se detectaba con 0–15 s de retraso y el tren se paraba o cambiaba de ritmo. Solución: sondeo cada 5 s (la duración sigue siendo el tiempo real entre lecturas) y no repintar si la lectura no cambia. Medido: los trenes en marcha pasan el 94 % del tiempo moviéndose. El temblor de los trenes parados es ruido GPS real y se deja.
+
+**Pendiente**
+- Opcional (Fase 7): etiquetar alertas (paridad, misma estación), `flotaLD.json`, retención de datos, usuario de solo lectura para la API.
+- Desactivar el mapa folium del colector si ya no se usa.
+
 ## 2026-11-30 — Fase 5: backend FastAPI
 
 **Hecho**
