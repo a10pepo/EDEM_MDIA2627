@@ -8,6 +8,7 @@ const API = "/api";
 // si se preguntara cada 15 s, el retraso variaria entre 0 y 15 s y los trenes irian a tirones
 const SONDEO_MS = 5000;
 const HISTORIAL_MIN = 30;                // Ventana de "alertas anteriores"
+const MAX_ALERTAS = 500;                 // Maximo que devuelve /getAlertas por peticion
 const FUNDIDO_ENTRADA_MS = 800;
 const FUNDIDO_SALIDA_MS = 1500;
 const COLOR = { tren: "#22d3ee", alerta: "#ff3b5c", borde: "#0d1117" };
@@ -189,6 +190,12 @@ function pintarAlertas(alertas, ultima) {
   const listaAntes = $("alertas-antes");
   listaAntes.replaceChildren(...(antes.length ? antes.map((a) => itemAlerta(a, true)) : [vacio(`Ninguna otra pareja en los últimos ${HISTORIAL_MIN} min`)]));
 
+  // Si la API corto en el maximo de 500, la lista no cubre los 30 min enteros: el titulo dice desde cuando cubre de verdad
+  const cubreTodo = alertas.length < MAX_ALERTAS;
+  $("titulo-antes").textContent = cubreTodo || !alertas.length
+    ? `Últimos ${HISTORIAL_MIN} minutos`
+    : `Anteriores · desde las ${hora(alertas[alertas.length - 1].received_at).slice(0, 5)}`;
+
   $("kpi-alertas").textContent = ahora.length;
 }
 
@@ -250,7 +257,8 @@ function pintarEstado(estado, datos) {
   if (estado === "caido") banda.textContent = `Servicio no disponible · reintentando cada ${SONDEO_MS / 1000} s`;
   if (estado === "antiguo") banda.textContent = `Sin datos recientes · última lectura ${datos?.last_received_at ? hace(datos.last_received_at) : "desconocida"}`;
   if (datos) {
-    $("kpi-trenes").textContent = datos.count;
+    // Sin datos recientes la API devuelve 0 trenes, pero en el mapa siguen los ultimos (atenuados): se cuentan esos
+    $("kpi-trenes").textContent = datos.count || trenes.size;
     $("kpi-umbral").textContent = metros(datos.threshold_meters);
   }
 }
@@ -272,7 +280,7 @@ async function sondear() {
     const desde = new Date(Date.now() - HISTORIAL_MIN * 60000).toISOString();
     const [posiciones, alertas] = await Promise.all([
       pedir("/getPosiciones"),
-      pedir(`/getAlertas?limit=500&desde=${encodeURIComponent(desde)}`),
+      pedir(`/getAlertas?limit=${MAX_ALERTAS}&desde=${encodeURIComponent(desde)}`),
     ]);
     freshnessMs = posiciones.freshness_seconds * 1000;
     const nueva = posiciones.last_received_at !== ultimaLectura;

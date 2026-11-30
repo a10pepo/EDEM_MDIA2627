@@ -1,5 +1,34 @@
 # Bitácora
 
+## 2026-11-30 — Revisión senior y tests unitarios
+
+**Hecho**
+- Revisión completa del proyecto (colector, SQL, API, frontend, Docker) y corrección de lo importante:
+  - **La API y el colector no aplicaban la misma regla:** el colector ignora pares a menos de 1 m, pero `/getDistancia` decía `would_alert: true`. Regla movida a `geo.py` (`mismo_punto`, `es_alerta`) y usada por los dos.
+  - **Booleanos aceptados como coordenadas:** en Python `True` es un `int`, así que `latitude: true` pasaba la validación. Ahora se rechaza.
+  - **"Últimos 30 minutos" no cubría 30 min:** hubo 717 alertas en 30 min y la página pide como mucho 500 (cubría ~20 min). Si se llega al máximo, el título dice "Anteriores · desde las HH:MM".
+  - Con datos antiguos, el KPI de trenes marcaba 0 aunque el mapa mostraba los últimos trenes atenuados → ahora cuenta esos.
+  - La API ya no corre como root (usuario `api` en su imagen).
+  - `desde` sin zona horaria se documenta como UTC en Swagger.
+- 88 tests unitarios (`tests/`): geo, colector y API, sin BD ni internet. Servicio `tests` en el compose con perfil `test` (no arranca con `docker compose up`).
+- Comprobado que los tests detectan fallos: `<=` en el umbral y booleanos como coordenadas → 4 tests en rojo.
+- **Arranque desde cero:** copia completa en otros puertos con la BD vacía → los 4 servicios arrancan solos, se crean las tablas y en segundos hay 157 trenes y 7 en alerta. Copia borrada después.
+- README: sección de tests, desfase de 1 h documentado como hallazgo, crecimiento de la BD (1,1 GB en 18 días) y mejoras recomendadas.
+
+**Decisiones y porqué**
+- Tests de la API con una BD falsa en memoria: rápidos (< 2 s), sin depender de Docker ni de datos reales, y permiten probar el 503 en todos los endpoints.
+- No se corrige a mano el desfase de 1 h: sería inventar la hora; lo que depende de "reciente" ya usa `received_at`.
+- Retención de datos, usuario de solo lectura y SRI del CDN quedan como recomendaciones: o borran datos o cambian la BD existente, y no son necesarios para el enunciado.
+
+**Problemas y solución**
+- Joaco cambió a `main` para otro ejercicio y la carpeta `RENFE_E2E` desapareció del disco (no existe en `main`). No se perdió nada: el trabajo se hizo en un *worktree* aparte (`EDEM_MDIA2627-renfe`) sin tocar su checkout.
+- El contador `mismo_punto` del colector chocaba con la nueva función `mismo_punto` → renombrado a `pares_mismo_punto`.
+
+**Pendiente**
+- **Joaco:** revisar el código para entenderlo (el enunciado pide comprender y documentar el código generado con IA). Mínimo: la animación (`web/app.js`), el proxy de nginx y la regla de alerta (`geo.py`).
+- **Publicar la rama** `rama-renfe-joaquin` en GitHub y abrir el PR hacia `main` del repositorio del profesor.
+- Los contenedores que están corriendo son la versión anterior a esta revisión: al volver a la rama, `docker compose up -d --build`.
+
 ## 2026-11-30 — Fase 6: frontend con movimiento animado
 
 **Hecho**

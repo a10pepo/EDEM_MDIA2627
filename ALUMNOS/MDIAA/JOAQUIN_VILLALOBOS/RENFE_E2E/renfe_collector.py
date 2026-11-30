@@ -3,10 +3,9 @@ import json                                                         #Para leer e
 import os                                                           #Para leer variables de entorno
 import time                                                         #Para esperar entre una lectura y la siguiente
 import requests                                                     #Carga libreria que sabe hablar con HTTP
-from geo import distancia_metros                                    #Haversine (en geo.py, compartido con la API)
+from geo import distancia_metros, mismo_punto, es_alerta            #Haversine y regla de alerta (en geo.py, compartidos con la API)
 
 URL = "https://gtfsrt.renfe.com/vehicle_positions_LD.json"          #URL a la que le quiero pegar
-MISMO_PUNTO_M = 1                                                   #Por debajo de 1 m consideramos que es el mismo tren fisico (doble composicion, cambio de numero...) -> no se alerta
 
 """Configuracion por variables de entorno (con valor por defecto si no se definen)"""
 UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "1000"))           #Umbral de alerta en metros
@@ -31,8 +30,9 @@ def estructurar_tren(tren, hora_posicion, hora_recepcion):
         return None
 
     # --- 2. ¿Es un dato valido? ---
-    if not isinstance(latitud, (int, float)) or not isinstance(longitud, (int, float)):   #Tiene que ser un numero, no un texto
-        return None
+    for valor in (latitud, longitud):                               #Tiene que ser un numero: ni texto ni true/false (en Python un bool cuenta como int)
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+            return None
     if not (-90 <= latitud <= 90):                                  #Rango valido de latitud en el planeta
         return None
     if not (-180 <= longitud <= 180):                               #Rango valido de longitud en el planeta
@@ -97,7 +97,7 @@ def estructurar_lectura(datos, hora_recepcion):
 """2. Comparar cada par de trenes UNA sola vez y generar alertas"""
 def calcular_alertas(posiciones):
     alertas = []
-    mismo_punto = 0                                                 #Contador de pares ignorados por estar en el mismo punto
+    pares_mismo_punto = 0                                           #Contador de pares ignorados por estar en el mismo punto
 
     for i in range(len(posiciones)):
         for j in range(i + 1, len(posiciones)):                     #j empieza en i+1: nunca A-A y nunca B-A si ya hicimos A-B
@@ -112,11 +112,11 @@ def calcular_alertas(posiciones):
                 tren_b["latitude"], tren_b["longitude"],
             )
 
-            if distancia < MISMO_PUNTO_M:                           #Supuesto: trenes en el mismo punto = mismo tren fisico -> se ignoran
-                mismo_punto += 1
+            if mismo_punto(distancia):                              #Supuesto: trenes a menos de 1 m = mismo tren fisico -> se ignoran
+                pares_mismo_punto += 1
                 continue
 
-            if distancia < UMBRAL_METROS:                           #Estrictamente menor, como pide el enunciado
+            if es_alerta(distancia, UMBRAL_METROS):                 #Estrictamente menor, como pide el enunciado (regla en geo.py)
                 if tren_a["vehicle_id"] > tren_b["vehicle_id"]:     #Orden fijo (el id menor siempre en "a") para reconocer la misma alerta en lecturas distintas
                     tren_a, tren_b = tren_b, tren_a
                 alertas.append({
@@ -134,7 +134,7 @@ def calcular_alertas(posiciones):
                     "received_at": tren_a["received_at"],
                 })
 
-    print(f"{len(alertas)} alertas con umbral {UMBRAL_METROS} m ({mismo_punto} pares ignorados por estar en el mismo punto)")
+    print(f"{len(alertas)} alertas con umbral {UMBRAL_METROS} m ({pares_mismo_punto} pares ignorados por estar en el mismo punto)")
     for alerta in alertas:
         print(f"ALERTA  {alerta['vehicle_id_a']} <-> {alerta['vehicle_id_b']}  {alerta['distancia_m']} m")
     return alertas

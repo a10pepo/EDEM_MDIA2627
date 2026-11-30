@@ -11,6 +11,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY geo.py api/main.py ./
 
+# La API solo lee: no necesita ser root. Si alguien la explotara, tendria los minimos permisos
+RUN useradd --system --no-create-home api
+USER api
+
 EXPOSE 8000
 
 # Docker marca el contenedor como "healthy" cuando /health responde 200 (el frontend esperara a eso)

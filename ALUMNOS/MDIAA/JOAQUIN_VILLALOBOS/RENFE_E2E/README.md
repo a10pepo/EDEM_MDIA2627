@@ -217,14 +217,37 @@ curl "localhost:8000/getDistancia/18770/18777"
 - **Validación:** se descarta un tren si falta `vehicle_id`, latitud o longitud, si no son numéricas o si están fuera de rango (lat ±90, lon ±180). Los campos opcionales que falten se guardan vacíos.
 - **Duplicados:** el feed repite el mismo `vehicle_id` varias veces (con distinto `tripId` y la misma posición). Se conserva solo la primera aparición.
 - **Mismo punto:** los pares de trenes distintos a menos de 1 m (`MISMO_PUNTO_M`) se consideran el mismo tren físico (doble composición, cambio de número...) y no generan alerta.
+- **Una sola regla de alerta:** Haversine, el umbral estricto y la regla del mismo punto viven en `geo.py`. Los usan el colector y `/getDistancia`, así que nunca pueden dar respuestas distintas.
 - **Hora de la posición:** el feed solo trae una hora global (`header.timestamp`), así que todos los trenes de una lectura comparten la misma hora de posición.
+
+## Tests
+
+88 tests unitarios con `pytest` en `tests/`. No necesitan base de datos ni internet: la API se prueba sustituyendo las consultas por una BD falsa en memoria, y el feed de Renfe por respuestas simuladas.
+
+```bash
+docker compose --profile test run --rm tests        # sin instalar nada en tu PC (no arranca con "docker compose up")
+```
+
+| Fichero | Qué comprueba |
+|---|---|
+| `test_geo.py` | Haversine con distancias conocidas (Madrid–Barcelona ~505 km, 1° de latitud ~111 km, simetría, meridiano 180) y la regla de alerta (estrictamente menor, mismo punto) |
+| `test_collector.py` | Validación (campos que faltan, rangos, texto y booleanos en vez de números), deduplicación, hora del header, alertas (umbral estricto y configurable, cada pareja una vez, nunca consigo mismo, id menor en "a"), errores de la fuente (HTTP, JSON inválido, sin red, timeout) y modo sin conexión |
+| `test_api.py` | Swagger, los 5 endpoints, 404/409/422, límites de `getAlertas`, que la API aplique la misma regla que el colector y **503 en todos los endpoints** si la BD falla |
+
+Se comprobó que los tests detectan fallos reales: cambiar `<` por `<=` en el umbral o aceptar booleanos como coordenadas pone 4 tests en rojo.
 
 ## Limitaciones conocidas
 
 - No hay información de vía: dos trenes en vías paralelas o en una estación generan alerta aunque no compartan vía.
 - Haversine supone una Tierra esférica (error < 0,5 %, despreciable frente al error GPS).
 - Ignorar los pares a menos de 1 m podría ocultar un caso real de dos trenes distintos en el mismo punto.
+- **`header.timestamp` va 1 h por detrás** de la hora real (p. ej. `13:33:24Z` en una lectura recibida a las `14:33:33Z`, en noviembre). Lo más probable es que Renfe publique la hora peninsular como si fuera UTC (no se ha comprobado en horario de verano). No se corrige a mano para no inventar datos: `position_timestamp` se guarda tal cual y todo lo que depende de "reciente" usa `received_at`, la hora del colector.
+- **Crecimiento de la base de datos:** ~110.000 posiciones al día (~60 MB/día, sobre todo por `raw_payload`): 1,1 GB en 18 días. No hay borrado automático (ver mejoras).
 
-## Pendiente de investigar
+## Mejoras recomendadas (no implementadas)
 
-- Desfase de ~1 h observado entre `header.timestamp` y la hora de recepción.
+- **Retención:** borrar posiciones de más de N días (por ejemplo, una tarea diaria en el colector) o guardar `raw_payload` solo en una muestra.
+- **Usuario de solo lectura** en PostgreSQL para la API (hoy usa el mismo usuario que el colector, que puede escribir).
+- **Etiquetar alertas** (sentido por paridad del número de tren, ambos parados en la misma estación) y umbral por tipo de tren con `flotaLD.json`.
+- **Integridad del CDN:** añadir `integrity` (SRI) a los `<script>`/`<link>` de Leaflet.
+- **Mapa folium del colector:** ya es redundante con el frontend; se puede desactivar con `MAP_OUTPUT=` vacío.
