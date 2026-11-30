@@ -1,0 +1,204 @@
+# RENFE — Alerta de proximidad entre trenes
+
+> Las posiciones son datos operativos orientativos (pueden tener retraso o imprecisión GPS).
+> Este proyecto **no** es un sistema de seguridad ferroviaria: las alertas son informativas.
+
+## Inicio rápido
+
+```bash
+cp .env.example .env          # y cambia DB_PASSWORD
+docker compose up --build
+```
+
+- API y Swagger: <http://localhost:8000/docs>
+- Mapa de prueba: abre `output/mapa.html` en el navegador (se recarga solo cada 15 s).
+
+## Arquitectura
+
+| Fichero / servicio | Qué hace |
+|---|---|
+| `renfe_collector.py` | Bucle: descarga el feed, valida, deduplica, calcula alertas, guarda en SQL y genera el mapa |
+| `db.py` | Conexión a PostgreSQL (por variables de entorno) y guardado de cada lectura en una transacción |
+| `geo.py` | Haversine, compartido por el colector y la API |
+| `mapa.py` | Mapa rápido con `folium` → `output/mapa.html` |
+| `api/main.py` | Backend FastAPI de solo lectura (Fase 5) |
+| `sql/init.sql` | Tablas `train_positions` y `train_alerts` con índices |
+| servicio `db` | PostgreSQL 16 con volumen `db_data` (persistencia) y *healthcheck* |
+| servicio `collector` | Imagen del `Dockerfile`; arranca solo cuando la BD está *healthy* |
+| servicio `api` | Imagen de `api/Dockerfile`; Swagger en `localhost:8000/docs`; *healthcheck* sobre `/health` |
+
+Especificación de las fases 5 y 6: [`docs/especificacion.md`](docs/especificacion.md).
+
+## Datos de origen
+
+- Feed JSON (GTFS Realtime): <https://gtfsrt.renfe.com/vehicle_positions_LD.json>
+- Se actualiza aprox. cada 15 s.
+
+### Mapeo de campos
+
+| Campo propio | Ruta en el JSON | Obligatorio |
+|---|---|---|
+| `vehicle_id` | `entity[].vehicle.vehicle.id` (número de tren) | Sí |
+| `latitude` | `entity[].vehicle.position.latitude` | Sí |
+| `longitude` | `entity[].vehicle.position.longitude` | Sí |
+| `trip_id` | `entity[].vehicle.trip.tripId` (nº tren + variante + fecha) | No |
+| `stop_id` | `entity[].vehicle.stopId` (próxima parada / parada actual) | No |
+| `current_status` | `entity[].vehicle.currentStatus` | No |
+| `route_id` | — no viene en el feed, se guarda `NULL` | No |
+| `position_timestamp` | `header.timestamp` (único para todo el feed) | — |
+| `received_at` | hora UTC del colector al recibir la respuesta | — |
+
+## Ejecución en local, sin Docker (Fase 1)
+
+```bash
+pip install -r requirements.txt
+python renfe_collector.py                      # bucle cada 15 s, sin SQL (no hay DB_HOST)
+```
+
+Variables de entorno:
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `ALERT_DISTANCE_METERS` | `1000` | Umbral de alerta en metros (alerta si distancia **<** umbral) |
+| `POLL_INTERVAL_SECONDS` | `15` | Segundos entre lecturas (mínimo 15) |
+| `RUN_ONCE` | `false` | `true` → una sola lectura y termina |
+| `RENFE_SAMPLE_FILE` | — | Si se define, lee ese JSON local en vez de la API (sin conexión) |
+| `MAP_OUTPUT` | `output/mapa.html` | Ruta del mapa (vacío = no se genera) |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | — | Conexión a PostgreSQL. Si no hay `DB_HOST`, no se guarda en SQL |
+
+Ejemplos (PowerShell):
+
+```powershell
+$env:ALERT_DISTANCE_METERS = "500"; python renfe_collector.py
+$env:RENFE_SAMPLE_FILE = "sample/vehicle_positions_sample.json"; $env:RUN_ONCE = "true"; python renfe_collector.py
+```
+
+### Ejemplo sin conexión
+
+`sample/vehicle_positions_sample.json` es una respuesta **anonimizada** (ids `T000x`, paradas `S000x`) con casos de prueba:
+dos trenes a ~500 m (genera alerta con umbral 1000 m), un tren duplicado, dos trenes en el mismo punto,
+un tren sin `stopId`, uno sin posición, uno con latitud fuera de rango y uno con latitud en texto.
+
+Salida esperada con umbral 1000 m:
+
+```
+9 leídos, 5 válidos, 3 descartados, 1 duplicados
+1 alertas con umbral 1000.0 m (1 pares ignorados por estar en el mismo punto)
+ALERTA  T0001 <-> T0002  500.4 m
+```
+
+Con `ALERT_DISTANCE_METERS=400` la misma pareja ya **no** genera alerta.
+
+### Errores controlados
+
+- Error de red, timeout o HTTP 4xx/5xx → se muestra el error y se reintenta en la siguiente lectura.
+- Error de base de datos → se deshace la transacción de esa lectura y se reconecta.
+- Respuesta que no es JSON, vacía o sin `entity` → "No hay trenes en la respuesta".
+- `header.timestamp` ausente → `position_timestamp` queda vacío.
+
+## Docker (Fase 2): solo la imagen del colector
+
+```bash
+docker build -t renfe-collector .
+docker run --rm -e ALERT_DISTANCE_METERS=500 -e RUN_ONCE=true renfe-collector
+docker run --rm -e RENFE_SAMPLE_FILE=sample/vehicle_positions_sample.json -e RUN_ONCE=true renfe-collector
+```
+
+Sin `DB_HOST` la imagen funciona sola (sin SQL), sin depender del Python del host.
+
+## Docker Compose (Fases 3 y 4): colector + PostgreSQL
+
+```bash
+docker compose up --build -d          # levanta todo
+docker compose logs -f collector      # ver lecturas y alertas en vivo
+docker compose down                   # parar (los datos se conservan en el volumen)
+docker compose down -v                # parar y BORRAR los datos
+```
+
+**Cambiar el umbral:** edita `ALERT_DISTANCE_METERS` en `.env` y ejecuta `docker compose up -d` (recrea el colector).
+
+**Consultar la base de datos:**
+
+```bash
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+```sql
+SELECT vehicle_id_a, vehicle_id_b, distance_meters, threshold_meters, received_at
+FROM train_alerts ORDER BY received_at DESC LIMIT 10;
+```
+
+Desde un cliente gráfico (extensión PostgreSQL de VS Code, DBeaver...): host `localhost`, puerto `5434`
+(`DB_HOST_PORT`), base `renfe`, usuario `renfe`, contraseña la de `DB_PASSWORD` en tu `.env`.
+El puerto se publica solo en `127.0.0.1`, así que no es accesible desde otros equipos de la red.
+
+> `sql/init.sql` solo se ejecuta cuando el volumen está vacío. Si cambias el esquema: `docker compose down -v`.
+
+### Ejemplo de alerta (real, guardada en SQL)
+
+```
+ vehicle_id_a | vehicle_id_b | distance_meters | threshold_meters |  received_at
+--------------+--------------+-----------------+------------------+------------------------
+ 04181        | 18036        |           129.5 |             1000 | 2026-11-12 17:40:44+00
+```
+
+### Decisiones del esquema SQL
+
+- **Fechas:** `TIMESTAMPTZ` en todas las columnas de hora. Se guardan en UTC y PostgreSQL las muestra en la zona de quien consulta; sin ambigüedad con el cambio de hora.
+- **Deduplicación de posiciones:** `UNIQUE (vehicle_id, position_timestamp)`. Si Renfe no ha actualizado y leemos el mismo pantallazo dos veces, la segunda no inserta nada (`ON CONFLICT DO NOTHING`).
+- **Deduplicación de alertas:** el colector guarda siempre el id menor como `vehicle_id_a` (`CHECK vehicle_id_a < vehicle_id_b`), así A-B y B-A son la misma pareja; `UNIQUE (vehicle_id_a, vehicle_id_b, position_timestamp)`.
+- **Índices:** `(vehicle_id, received_at DESC)` para la posición más reciente de un tren; `received_at DESC` en posiciones y alertas para listar lo más reciente.
+- **`raw_payload` JSONB:** se guarda el tren tal cual vino, por si el esquema del feed cambia o hay que revisar un caso.
+- Cada lectura se guarda en una sola transacción: entera o nada.
+
+## Mapa de prueba
+
+**Especificación de estilo:** oscuro tipo panel de control. Mapa base gris oscuro (Esri Dark Gray, sin API key),
+trenes en cian `#22d3ee`, trenes en alerta en rojo `#ff3b5c` y más grandes, línea discontinua roja entre cada pareja en alerta.
+Panel con nº de trenes, alertas, umbral, lista de alertas (de más cercana a más lejana), horas y aviso de datos orientativos.
+En móvil el panel pasa a la parte inferior.
+
+Es un HTML estático generado por el colector (no lee la base de datos). El frontend con API llegará en las Fases 5 y 6.
+
+## Backend FastAPI (Fase 5)
+
+Servicio `api` en su propio contenedor. Solo **lee** la base de datos (la escribe el colector).
+Documentación interactiva en <http://localhost:8000/docs>.
+
+| Endpoint | Devuelve | Errores |
+|---|---|---|
+| `GET /getAlertas?limit=50&desde=<ISO>` | Alertas de más recientes a más antiguas (`limit` 1–500) | 422 parámetros inválidos |
+| `GET /getTren/{id}` | Última posición del tren, su antigüedad y si es reciente | 404 no existe |
+| `GET /getDistancia/{id1}/{id2}` | Distancia actual en metros, umbral y si generaría alerta | 404 no existe · 409 posición no reciente · 422 mismo tren |
+| `GET /getPosiciones` | Última posición de cada tren reciente y si está en alerta (para el frontend) | — |
+| `GET /health` | Estado de la BD y si hay datos recientes | 503 |
+
+Si la base de datos no responde, todos los endpoints devuelven **503** `{"detail": "Base de datos no disponible"}` y se recuperan solos al volver.
+
+| Variable | Por defecto | Uso |
+|---|---|---|
+| `API_HOST_PORT` | `8000` | Puerto de tu PC para la API |
+| `FRESHNESS_SECONDS` | `120` | Una posición es "reciente" si tiene menos de esta antigüedad (`received_at`) |
+| `ALERT_DISTANCE_METERS` | `1000` | Mismo umbral que el colector (para `would_alert`) |
+
+```bash
+docker compose logs -f api          # peticiones y errores de la API
+curl "localhost:8000/getDistancia/18770/18777"
+```
+
+## Supuestos y decisiones
+
+- **Validación:** se descarta un tren si falta `vehicle_id`, latitud o longitud, si no son numéricas o si están fuera de rango (lat ±90, lon ±180). Los campos opcionales que falten se guardan vacíos.
+- **Duplicados:** el feed repite el mismo `vehicle_id` varias veces (con distinto `tripId` y la misma posición). Se conserva solo la primera aparición.
+- **Mismo punto:** los pares de trenes distintos a menos de 1 m (`MISMO_PUNTO_M`) se consideran el mismo tren físico (doble composición, cambio de número...) y no generan alerta.
+- **Hora de la posición:** el feed solo trae una hora global (`header.timestamp`), así que todos los trenes de una lectura comparten la misma hora de posición.
+
+## Limitaciones conocidas
+
+- No hay información de vía: dos trenes en vías paralelas o en una estación generan alerta aunque no compartan vía.
+- Haversine supone una Tierra esférica (error < 0,5 %, despreciable frente al error GPS).
+- Ignorar los pares a menos de 1 m podría ocultar un caso real de dos trenes distintos en el mismo punto.
+
+## Pendiente de investigar
+
+- Desfase de ~1 h observado entre `header.timestamp` y la hora de recepción.

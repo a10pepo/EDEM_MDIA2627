@@ -1,0 +1,97 @@
+# Bitácora
+
+## 2026-11-30 — Fase 5: backend FastAPI
+
+**Hecho**
+- `api/main.py` (FastAPI + `psycopg_pool`) en su propio contenedor (`api/Dockerfile`), añadido al compose con `depends_on: db healthy` y *healthcheck* sobre `/health`.
+- Endpoints: `/getAlertas` (límite 1–500, filtro `desde`, más recientes primero), `/getTren/{id}`, `/getDistancia/{id1}/{id2}`, más `/getPosiciones` y `/health` para el frontend. Modelos Pydantic en todas las respuestas; Swagger en `/docs`.
+- Haversine movido a `geo.py`, compartido por colector y API (colector reconstruido, sigue igual).
+- Probado contra la BD real (~2 M posiciones): 200 en todos los endpoints (~0,2 s), 404 tren inexistente, 409 tren con posición de hace 3 días, 422 mismo tren y `limit=0`, 503 con la BD parada y recuperación sola al arrancarla.
+
+**Decisiones y porqué**
+- "Reciente" se mide con `received_at` (reloj del colector), no con `position_timestamp`, por el desfase de 1 h del feed.
+- Pool abierto con `wait=False`: la API arranca aunque la BD tarde y responde 503 mientras tanto, en vez de caerse.
+- Errores de BD → 503 con mensaje claro, nunca 500 con traza.
+- `alerting` en `/getPosiciones` = trenes en alertas de la última lectura guardada (mismo `received_at`).
+- Contexto de build en la raíz para que la imagen de la API pueda copiar `geo.py`.
+
+**Pendiente**
+- Fase 6: frontend (`web/` con nginx + Leaflet, animación) según `especificacion.md`.
+
+## 2026-11-30 — Recap y pendientes recuperados de la sesión del 12/11
+
+**Hecho**
+- Repaso del enunciado (`PROFESORES/RENFE/README.md`) frente al proyecto: fases 1-4 completas; faltan la 5 (FastAPI) y la 6 (frontend).
+- Recuperadas del chat del 12/11 las ideas que se quedaron sin apuntar (abajo).
+- Los contenedores `renfe_e2e-db-1` y `renfe_e2e-collector-1` llevan unas 2 semanas encendidos guardando datos.
+
+**Ideas sin implementar (análisis del 12/11 con datos reales)**
+- **Sentido por paridad del número de tren**: con 1 km, 7 de 9 alertas eran trenes en sentido contrario (probable cruce en vía doble). Ojo: en vía única el sentido contrario es justo el caso relevante, así que **etiquetar, no descartar**.
+- **Trenes parados en estación**: si los dos están `STOPPED_AT` con el mismo `stop_id`, casi seguro andenes contiguos → etiqueta de probable falsa alarma.
+- Propuesta: mantener la regla del enunciado (distancia < umbral) y añadir a cada alerta un campo `tipo` (cruce, estación, mismo sentido…) con color en el mapa/frontend.
+- **Umbral por tipo de tren**: el feed GTFS no trae el tipo; inventarlo por los dígitos del número no es fiable → mejora futura.
+- **Umbrales grandes no sirven**: 50 km daba 408 alertas con ~169 trenes (la distancia es en línea recta, no a lo largo de la vía).
+- **API alternativa** `https://tiempo-real.largorecorrido.renfe.com/renfe-visor/flotaLD.json`: mismos 168 trenes, sin duplicados, hora por tren (`time`, coherente), tipo (`codProduct`), material (`mat`, confirma la doble composición), estación anterior/siguiente, origen/destino y retraso. Su hora cuadra con el reloj, lo que apunta a que el desfase de 1 h está en `header.timestamp` del GTFS.
+
+**Especificación**: fases 5 y 6 definidas en [`especificacion.md`](especificacion.md) (arquitectura con nginx como proxy, frontend sin build con Leaflet, animación una lectura por detrás, estilo "centro de control nocturno").
+
+**Pendiente**
+- Fase 5: FastAPI en contenedor propio, Swagger en `/docs`, `/getAlertas` (límite y orden), `/getTren/{id}` (404), `/getDistancia/{id1}/{id2}` (validar que existan y sean recientes), modelos Pydantic.
+- Fase 6: frontend en compose que consuma la API (posiciones, alertas, sondeo, estado sin datos).
+  - **Deseable (pedido 30/11): movimiento animado.** Al refrescar cada X s, cada tren se desliza de su posición anterior a la nueva en vez de saltar. Implica: mapa Leaflet en el navegador que actualiza los marcadores sin recargar la página (el `meta refresh` de folium no sirve), interpolar lat/lon durante el intervalo de sondeo, trenes nuevos aparecen y los que desaparecen del feed se desvanecen. El trayecto es en línea recta (no seguimos la vía).
+  - Para eso la API necesita además `GET /getPosiciones` (última posición de todos los trenes); el enunciado pide "como mínimo" los tres endpoints, así que se puede añadir.
+- README final: ejemplo de alerta y limitaciones de los datos.
+- Decidir si se usa `flotaLD.json` (aunque el enunciado pide el GTFS, permite documentar rutas alternativas) y cerrar el desfase de 1 h.
+- Primer commit de `RENFE_E2E/` en `rama-renfe-joaquin` (sin `.env` ni `__pycache__`).
+
+## 2026-11-12 — Fases 2, 3 y 4 (Docker, PostgreSQL, compose) + mapa de prueba
+
+**Hecho**
+- Colector reorganizado en funciones con bucle (`POLL_INTERVAL_SECONDS`, mínimo 15 s) y `RUN_ONCE` para pruebas.
+- `db.py` + `sql/init.sql`: tablas `train_positions` y `train_alerts`, índices y deduplicación con `UNIQUE` + `ON CONFLICT DO NOTHING`.
+- `Dockerfile` (python:3.12-slim) y `docker-compose.yml` (PostgreSQL 16 con volumen y healthcheck; el colector espera a `service_healthy`).
+- `mapa.py`: mapa folium en `output/mapa.html`, estilo oscuro tipo panel, se recarga cada 15 s.
+- Credenciales en `.env` (ignorado por git); `.env.example` como plantilla.
+- Comprobado: `docker compose up` arranca solo, guarda posiciones y alertas, y el mapa se ve bien en escritorio y móvil.
+
+**Decisiones y porqué**
+- Mapa rápido con folium en vez del frontend completo: el enunciado no permite que el navegador lea SQL y el backend es la Fase 5.
+- Alertas con el id menor siempre en "a", para que A-B y B-A sean la misma fila.
+- Todo en `TIMESTAMPTZ` / UTC.
+- `db.py` solo se importa si hay `DB_HOST`: el colector sigue funcionando en local sin base de datos.
+- Carpeta `sql/` (no `db/`) para no confundirla con el módulo `db.py`.
+
+**Problemas y solución**
+- Los tiles CartoDB dark_matter ahora piden API key (marca "API KEY REQUIRED") → cambio a Esri World Dark Gray.
+- El zoom tapaba el panel → zoom arriba a la derecha. En móvil la escala pisaba el panel → panel más arriba.
+
+**Pendiente**
+- Desfase de 1 h entre `header.timestamp` y la recepción (visible en el panel del mapa).
+- Fase 5: FastAPI (`/getAlertas`, `/getTren/{id}`, `/getDistancia/{id1}/{id2}`).
+- Fase 6: frontend conectado a la API.
+
+## 2026-11-12 — Fase 1: consumo de API y alertas en Python
+
+**Hecho**
+- Inspección del feed JSON de Renfe (GTFS Realtime) y mapeo de campos (ver README).
+- `renfe_collector.py`: descarga, validación, deduplicación, Haversine, comparación de pares y alertas.
+- Umbral configurable con `ALERT_DISTANCE_METERS`; modo sin conexión con `RENFE_SAMPLE_FILE`.
+- Ejemplo anonimizado en `sample/vehicle_positions_sample.json` con casos de prueba.
+
+**Decisiones y porqué**
+- Imprescindibles: `vehicle_id`, latitud y longitud (sin ellos no hay distancia ni a quién alertar). El resto, opcional.
+- `current_status` es opcional: no hace falta para calcular distancias.
+- `route_id` = `NULL`: no viene en el feed.
+- Horas en UTC: `position_timestamp` sale del `header` (una sola por lectura) y `received_at` del reloj del colector.
+- Pares con `j = i + 1`: cada par se compara una sola vez y nunca un tren consigo mismo.
+- Deduplicación por `vehicle_id` (se queda la primera aparición): el feed repite trenes con distinto `tripId` y la misma posición.
+- Pares a menos de 1 m se ignoran: se asumen como el mismo tren físico (doble composición, cambio de número).
+
+**Problemas y solución**
+- `KeyError: 'stopId'`: algunos trenes no lo traen → uso de `.get()` y validación por campos.
+- Alertas falsas a 0 m: eran trenes duplicados en el feed → deduplicación + filtro de mismo punto.
+- VS Code añadía imports no deseados (`anyio`, `regex`) → desactivar *Auto Import Completions* de Pylance.
+
+**Pendiente**
+- Investigar el desfase de ~1 h entre `header.timestamp` y la hora de recepción.
+- ~~Bucle, mapa y Dockerfile~~ → hechos (ver entrada superior).
