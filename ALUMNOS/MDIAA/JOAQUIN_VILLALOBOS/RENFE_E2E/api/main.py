@@ -12,7 +12,7 @@ from psycopg.rows import dict_row                                   #Cada fila l
 from psycopg_pool import ConnectionPool, PoolTimeout                #Pool: reutiliza conexiones en vez de abrir una por peticion
 from pydantic import BaseModel, Field
 
-from geo import distancia_metros                                    #Haversine, el mismo que usa el colector
+from geo import distancia_metros, es_alerta                         #Haversine y regla de alerta, los mismos que usa el colector
 
 """Configuracion por variables de entorno (nunca credenciales en el codigo)"""
 UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "1000"))           #Mismo umbral que el colector
@@ -79,7 +79,7 @@ class Posicion(BaseModel):
 
 class Tren(Posicion):
     age_seconds: float = Field(description="Segundos desde received_at")
-    is_recent: bool = Field(description=f"age_seconds <= FRESHNESS_SECONDS")
+    is_recent: bool = Field(description="age_seconds <= FRESHNESS_SECONDS")
 
 
 class TrenMapa(Posicion):
@@ -113,7 +113,7 @@ class Alerta(BaseModel):
 class Distancia(BaseModel):
     distance_meters: float
     threshold_meters: float
-    would_alert: bool = Field(description="distance_meters < threshold_meters (estrictamente menor)")
+    would_alert: bool = Field(description="Misma regla que el colector: distancia < umbral (estrictamente) y no es el mismo punto (< 1 m)")
     train_1: Tren
     train_2: Tren
 
@@ -159,7 +159,7 @@ def inicio():
 @app.get("/getAlertas", response_model=list[Alerta], summary="Alertas registradas, de más recientes a más antiguas")
 def get_alertas(
     limit: int = Query(50, ge=1, le=500, description="Máximo de alertas a devolver"),
-    desde: datetime | None = Query(None, description="Solo alertas recibidas a partir de esta fecha (ISO 8601)"),
+    desde: datetime | None = Query(None, description="Solo alertas recibidas a partir de esta fecha (ISO 8601; sin zona horaria se entiende UTC)"),
 ):
     filtro = "WHERE received_at >= %s" if desde else ""
     parametros = (desde, limit) if desde else (limit,)
@@ -208,7 +208,7 @@ def get_distancia(trenId1: str, trenId2: str):
     return Distancia(
         distance_meters=round(distancia, 1),
         threshold_meters=UMBRAL_METROS,
-        would_alert=distancia < UMBRAL_METROS,
+        would_alert=es_alerta(distancia, UMBRAL_METROS),
         train_1=tren_1,
         train_2=tren_2,
     )

@@ -1,7 +1,8 @@
-"""Calculos geograficos compartidos por el colector y la API (una sola formula, un solo sitio)"""
+"""Calculos geograficos y regla de alerta, compartidos por el colector y la API (una sola definicion, un solo sitio)"""
 import math                                                         #Funciones matematicas (sin, cos, radianes...) para Haversine
 
 RADIO_TIERRA_M = 6_371_000                                          #Radio medio de la Tierra en metros
+MISMO_PUNTO_M = 1                                                   #Por debajo de 1 m consideramos que es el mismo tren fisico (doble composicion, cambio de numero...) -> no se alerta
 
 
 """Distancia en metros entre dos puntos sobre la superficie de la Tierra (Haversine)"""
@@ -18,3 +19,12 @@ def distancia_metros(lat1, lon1, lat2, lon2):
 
     # 3. Angulo x radio = distancia sobre la superficie
     return RADIO_TIERRA_M * c
+
+
+"""Regla de alerta (la usan el colector y la API /getDistancia, para que nunca den respuestas distintas)"""
+def mismo_punto(distancia):
+    return distancia < MISMO_PUNTO_M                                #Dos trenes a menos de 1 m = el mismo tren fisico
+
+
+def es_alerta(distancia, umbral):
+    return not mismo_punto(distancia) and distancia < umbral       #Estrictamente menor que el umbral, como pide el enunciado

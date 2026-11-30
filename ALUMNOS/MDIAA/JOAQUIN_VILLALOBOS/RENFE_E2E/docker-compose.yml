@@ -63,5 +63,15 @@ services:
       - "127.0.0.1:${WEB_HOST_PORT:-8080}:80"                    # la aplicacion: http://localhost:8080
     restart: unless-stopped
 
+  tests:                                                         # NO arranca con "docker compose up" (perfil "test")
+    profiles: ["test"]                                           # docker compose --profile test run --rm tests
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    volumes:
+      - .:/app                                                   # el codigo actual, sin reconstruir la imagen
+    environment:
+      MAP_OUTPUT: ""
+
 volumes:
   db_data:
