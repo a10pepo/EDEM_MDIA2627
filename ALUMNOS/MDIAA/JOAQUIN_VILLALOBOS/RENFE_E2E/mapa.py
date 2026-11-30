@@ -1,5 +1,3 @@
-"GOLAZO"
-
 """Mapa rapido de prueba (estilo oscuro tipo panel): trenes en cian, trenes con alerta en rojo."""
 import html
 import os

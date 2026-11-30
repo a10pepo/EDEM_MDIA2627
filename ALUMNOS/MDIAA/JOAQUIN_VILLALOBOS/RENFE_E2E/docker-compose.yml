@@ -54,5 +54,14 @@ services:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"                  # Swagger en http://localhost:8000/docs
     restart: unless-stopped
 
+  web:
+    build: ./web                                                 # nginx: frontend estatico + proxy /api -> api:8000
+    depends_on:
+      api:
+        condition: service_healthy                               # espera a que /health responda
+    ports:
+      - "127.0.0.1:${WEB_HOST_PORT:-8080}:80"                    # la aplicacion: http://localhost:8080
+    restart: unless-stopped
+
 volumes:
   db_data:
