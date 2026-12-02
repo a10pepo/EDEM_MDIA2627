@@ -3,6 +3,14 @@
 > Las posiciones son datos operativos orientativos (pueden tener retraso o imprecisión GPS).
 > Este proyecto **no** es un sistema de seguridad ferroviaria: las alertas son informativas.
 
+## Cómo funciona (en sencillo)
+
+![El viaje de un dato: Renfe → colector → base de datos → API → nginx → navegador](docs/arquitectura.svg)
+
+Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **proveedor**, el colector el **cocinero**, la base de datos la **despensa**, la API el **camarero**, nginx el **portero** y el navegador la **sala**. Las cuatro piezas del recuadro son este proyecto y se levantan juntas con `docker compose up`.
+
+**El viaje de un dato.** Renfe publica cada 15 s la posición de los trenes en un JSON. El **colector** (`renfe_collector.py`, un programa en Python dentro de Docker) es el ETL del proyecto y tiene las reglas de negocio. En cada vuelta sigue siempre el mismo orden: extrae el JSON, limpia los datos, compara cada pareja de trenes para detectar **alertas** y lo guarda todo en **PostgreSQL**. La **API** (FastAPI) lee de la base de datos y responde a lo que le preguntan, con la misma regla de alerta que el colector (`geo.py`). **nginx**, un servidor web ligero y estándar, entrega la página al navegador y le pasa sus preguntas a la API. El **navegador** pinta el mapa y vuelve a preguntar cada 5 s. Cada pieza hace una sola cosa: si una falla, las demás siguen, y el navegador nunca toca la base de datos.
+
 ## Inicio rápido
 
 ```bash
