@@ -1,0 +1,9 @@
+# File che NON vanno copiati nell'immagine Docker.
+__pycache__/
+*.pyc
+.env
+.env.*
+.venv/
+venv/
+Dockerfile
+.dockerignore

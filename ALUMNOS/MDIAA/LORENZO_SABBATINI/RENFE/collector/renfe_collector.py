@@ -22,7 +22,8 @@ import json                                 # per leggere il JSON da un file (mo
 import logging                              # per scrivere i messaggi con ora e livello (INFO, WARNING...)
 import math                                 # funzioni matematiche (seno, coseno, radice...)
 import os                                   # per leggere le variabili d'ambiente
-import sys                                  # per chiudere il programma in caso di errore di configurazione
+import signal                               # per chiudersi bene con "docker stop"
+import sys                                # per chiudere il programma in caso di errore di configurazione
 import time                                 # per mettere in pausa il programma (sleep)
 from collections import Counter             # un dizionario che CONTA (usato per i treni scartati)
 from dataclasses import dataclass           # per creare un "contenitore" di impostazioni
@@ -708,10 +709,15 @@ def main():
         source, settings.alert_distance_m, settings.poll_interval_s, settings.max_position_age_s,
     )
 
-    conn = connect_with_retry(settings)
-    create_tables(conn)
+    # "docker stop" non preme Ctrl+C: manda il segnale SIGTERM. Lo trasformiamo
+    # in un Ctrl+C (KeyboardInterrupt), così anche in Docker il programma si
+    # chiude in modo pulito (messaggio + connessione al DB chiusa).
+    signal.signal(signal.SIGTERM, stop_on_sigterm)
 
+    conn = None
     try:
+        conn = connect_with_retry(settings)
+        create_tables(conn)
         while True:  # ripeti PER SEMPRE (finché non premi Ctrl+C)
             started = time.monotonic()
             conn = run_cycle_safely(conn, settings)
@@ -721,8 +727,13 @@ def main():
     except KeyboardInterrupt:
         logger.info("Collettore fermato.")
     finally:
-        conn.close()
-        logger.info("Connessione al database chiusa.")
+        if conn is not None:
+            conn.close()
+            logger.info("Connessione al database chiusa.")
+
+
+def stop_on_sigterm(signum, frame):
+    raise KeyboardInterrupt
 
 
 # "if __name__ == '__main__'" = esegui main() solo quando il file viene AVVIATO

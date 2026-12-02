@@ -101,15 +101,23 @@ RENFE/
 
 ---
 
-## Fase 2 — Dockerfile del collector
+## Fase 2 — Dockerfile del collector ✅
 
-- [ ] 2.1 `collector/Dockerfile`: `python:3.12-slim`, utente non root, `pip install --no-cache-dir -r requirements.txt`, `CMD ["python", "-u", "renfe_collector.py"]`
-- [ ] 2.2 `.dockerignore` (venv, `__pycache__`, `.env`, `tests/`)
-- [ ] 2.3 Scrivere nel README i comandi `docker build` e `docker run` con le variabili
+- [x] 2.1 `collector/Dockerfile`: `python:3.12-slim`, `PYTHONUNBUFFERED=1`, prima le dipendenze e poi il codice (così la cache della build resta valida), utente non root `collector` (uid 1000). Immagine da 200 MB
+- [x] 2.2 `collector/.dockerignore` (cache, `.env`, venv)
+- [x] 2.3 I comandi `docker build` e `docker run`, compresa la modalità offline con `-v data:/app/data`, sono in testa al `Dockerfile`. Vanno riportati nel README in Fase 8
+- [x] Extra: gestione di **SIGTERM**. `docker stop` non manda Ctrl+C, quindi prima il container veniva chiuso senza chiudere la connessione al DB. Ora esce pulito (exit 0, "Collettore fermato.")
 
-**Test:**
-- [ ] `docker build` va a buon fine. `docker run --rm -e SOURCE_FILE=... -e ALERT_DISTANCE_METERS=...` stampa posizioni e avvisi senza usare il Python dell'host
-- [ ] Con il DB irraggiungibile il container non si chiude: logga i tentativi di riconnessione
+**Test eseguiti (verso il DB di test `renfe_test`, creato apposta per non sporcare `renfe`):**
+- [x] `docker build` va a buon fine. Nel container ci sono Python 3.12.16 e l'utente `uid=1000(collector)`, nessuna dipendenza dal Python dell'host
+- [x] Senza `DB_PASSWORD` → "ERRORE di configurazione…" ed exit 1
+- [x] Offline (`SOURCE_FILE`, soglia 5000, giro ogni 30 s): le variabili vengono lette e il log riporta 97 treni letti, 96 validi e 10 avvisi
+- [x] API reale: 100 treni validi, 2 avvisi, 100 posizioni salvate
+- [x] Con un host del DB inesistente il container resta `running` e ritenta con backoff. `docker stop` lo chiude con exit 0
+- [x] `docker stop` durante il funzionamento normale: "Collettore fermato." e "Connessione al database chiusa."
+- [x] I 60 test unitari sono ancora verdi
+
+**Nota:** i log dentro il container sono in ora UTC (l'immagine slim non ha i fusi orari). Se serve, si può sistemare in Fase 4 con il pacchetto `tzdata` e `TZ=Europe/Madrid`.
 
 ---
 
