@@ -69,29 +69,35 @@ RENFE/
 
 ---
 
-## Fase 1 — Collector robusto
+## Fase 1 — Collector robusto ✅
 
-- [ ] 1.1 Leggere la configurazione da variabili d'ambiente: `ALERT_DISTANCE_METERS` (default 500), `POLL_INTERVAL_SECONDS` (default 15, minimo 15), `MAX_POSITION_AGE_SECONDS`, `DB_*`
-- [ ] 1.2 Rendere le chiamate HTTP robuste: `timeout=10`, `raise_for_status()`, `try/except` intorno a ogni giro. Su errore HTTP, JSON non valido o risposta vuota (`trenes` vuoto) scrive un log e passa al giro successivo, senza chiudersi
-- [ ] 1.3 Aggiungere validazioni: scartare i treni senza `mat` (oggi fanno fallire l'INSERT per il `NOT NULL`) e quelli con `time` mancante o troppo vecchio (più di `MAX_POSITION_AGE_SECONDS`). Treni con posizioni vecchie producono avvisi falsi
-- [ ] 1.3b Gestire le **unità multiple**: dividere `mat` sulla virgola in un insieme di unità. Se due record condividono almeno un'unità sono lo **stesso convoglio fisico**: si tiene un solo record (quello con il `time` più recente) e non si confrontano mai tra loro. In `train_positions` salvare anche `units TEXT[]`
-- [ ] 1.4 Arricchire gli avvisi: coordinate di entrambi i treni, `position_time` di entrambi, soglia e ora di cattura (sono richiesti dalla consegna)
-- [ ] 1.5 Gestire la riconnessione al DB: se Postgres cade, ritentare con backoff (1, 2, 4… fino a 30 s) invece di terminare
-- [ ] 1.6 Modalità offline: `SOURCE_FILE=data/flotaLD_sample.json` legge il campione invece dell'API
-- [ ] 1.7 Usare `logging` (con livello configurabile) al posto di `print`, con un riepilogo di una riga per giro. Configurare l'output in UTF-8, così i caratteri come "→" funzionano anche sulla console Windows
-- [ ] 1.8 Mettere il programma principale sotto `if __name__ == "__main__":`, così i test possono importare le funzioni
-- [ ] 1.9 Correggere `classify_pair`: oggi "direzioni opposte = binari diversi" è **falso sulle linee a binario unico** (lì è il caso più pericoloso). Fino alla Fase 7 il messaggio diventa "direzioni opposte (binario non determinabile)"
+- [x] 1.1 Configurazione da variabili d'ambiente con `load_settings()` → `Settings`: `ALERT_DISTANCE_METERS` (500), `POLL_INTERVAL_SECONDS` (15, minimo 15), `MAX_POSITION_AGE_SECONDS` (300), `SOURCE_FILE`, `LOG_LEVEL`, `DB_*`. Un valore sbagliato ferma l'avvio con un messaggio chiaro (`ConfigError`)
+- [x] 1.2 HTTP robusto: `timeout=10`, `raise_for_status()`. Ogni problema (HTTP, timeout, rete, JSON non valido, `trenes` assente) diventa un `FetchError`: il giro viene saltato con un log, senza chiudere il programma. Con una lista vuota il collector scrive un WARNING e continua
+- [x] 1.3 Validazioni nuove: `mat` mancante, coordinate non numeriche, `time` mancante, posizione troppo vecchia. L'età si misura rispetto alla posizione **più recente del feed** e non all'ora del PC, così funziona anche offline. Sul feed reale il ritardo è di 6 s in mediana, 43 s al 90° percentile e 274 s al massimo: 300 s scarta solo le anomalie
+- [x] 1.3b Unità multiple: `split_units()`. Due record che condividono un'unità sono lo stesso convoglio e si tiene il più recente. Nel DB c'è la nuova colonna `units TEXT[]`. Dal vivo: "stesso convoglio (duplicato): 1", e l'avviso falso a 0 m è sparito
+- [x] 1.4 Gli avvisi contengono `lat_a, lon_a, lat_b, lon_b, position_time_a, position_time_b`, oltre a soglia, distanza e ora. Le colonne sono aggiunte a `alerts` con `ADD COLUMN IF NOT EXISTS`, senza perdere i dati vecchi
+- [x] 1.5 `connect_with_retry()`: backoff 1, 2, 4, 8, 16, 30 s, sia all'avvio sia quando la connessione si rompe a metà (`run_cycle_safely()`)
+- [x] 1.6 Modalità offline con `SOURCE_FILE`. ⚠ Anche in offline i dati finiscono nel DB configurato: per i test usare un `DB_NAME` separato (da sistemare in Fase 3)
+- [x] 1.7 `logging` con riepilogo di una riga per giro. Ogni treno a livello DEBUG, gli avvisi a WARNING. stdout in UTF-8 con line buffering, così in Docker i log escono subito. All'avvio compare la nota "NON è un sistema di sicurezza"
+- [x] 1.8 `main()` sotto `if __name__ == "__main__":`
+- [x] 1.9 `classify_pair`, caso 3: "direzioni opposte tra X e Y (binario non determinabile)"
+- [x] Extra: l'attesa tra i giri sottrae la durata del giro stesso, così il ritmo resta di 15 s veri
 
-**Test (pytest, `tests/unit/`):**
-- [ ] `distance_meters`: stesso punto = 0. Madrid Atocha–Barcellona Sants ≈ 483 km (±1%). Simmetria A→B = B→A
-- [ ] `parse_trains` sul campione: scarta coordinate mancanti o fuori range, duplicati, `mat` mancante, posizioni vecchie. `trenes` vuoto o assente → lista vuota
-- [ ] `find_alerts`: due treni a distanza **esattamente** uguale alla soglia → nessun avviso. A soglia − 1 m → avviso. Con n treni si fanno esattamente n·(n−1)/2 confronti e nessun treno viene confrontato con se stesso
-- [ ] `classify_pair`: un test per ognuno dei 6 casi
-- [ ] `fetch_trains_data` con HTTP simulato (`responses`): 500, timeout, JSON non valido → nessuna eccezione esce dal giro
-- [ ] Il test della soglia via env: `ALERT_DISTANCE_METERS=100000` sul campione produce avvisi, `=1` non ne produce
-- [ ] Copertura ≥ 80% sulle funzioni pure (`pytest --cov`)
+**Test (pytest, `tests/unit/`): 60 test, tutti verdi. Si lanciano con `.venv\Scripts\python -m pytest`**
+- [x] `test_geo.py`: stesso punto = 0, Madrid Atocha–Barcellona Sants ≈ **502 km** (il "483" scritto prima nel PLAN era sbagliato), simmetria, 200 m
+- [x] `test_config.py`: valori di default, valori dalle variabili d'ambiente, valori vuoti, password mancante, 7 valori non validi
+- [x] `test_parser.py`: casi limite con un motivo di scarto preciso per ciascuno, lista vuota o assente, coordinate non numeriche, limite di età (300 s valido, 301 s scartato), unità multiple, campione reale senza unità ripetute
+- [x] `test_alerts.py`: distanza esattamente uguale alla soglia → nessun avviso, soglia ± 1 m, n·(n−1)/2 confronti senza coppie ripetute né treni confrontati con se stessi, campi obbligatori dell'avviso, soglia da variabile d'ambiente (100000 / 1), il convoglio non produce avvisi con se stesso
+- [x] `test_classify.py`: i 6 casi più quello con le stazioni mancanti
+- [x] `test_fetch.py`: HTTP simulato (404/500/503, timeout, rete, JSON non valido, forma sbagliata, presenza del timeout), file offline (ok, mancante, rotto), il ciclo sopravvive a FetchError, bug e DataError (rollback), si ricollega dopo un OperationalError, sequenza di backoff, `run_once` offline completo
+- [x] Copertura: **82%** del file. Le funzioni pure sono coperte al 100%; mancano solo il codice del DB e `main`, che si testano con l'integrazione in Fase 3
+- [x] I test hanno trovato un **bug vero**: in `requests` il JSON non valido è anche una `RequestException`, quindi veniva segnalato come "errore di rete". Corretto riordinando gli `except`
 
-**Fatto quando:** `python renfe_collector.py` con `SOURCE_FILE` stampa le posizioni e almeno un avviso, e tutti i test sono verdi.
+**Prove dal vivo (Docker + API reale):**
+- [x] Le tabelle vecchie vengono aggiornate al primo avvio (colonne nuove presenti, dati vecchi intatti)
+- [x] `docker restart renfe-postgres` durante l'esecuzione: compare il log "Connessione al database persa… mi ricollego", la connessione si ripristina entro lo stesso giro, e dal giro dopo i salvataggi riprendono. Si perdono solo i dati del giro in corso
+- [x] `ALERT_DISTANCE_METERS=mezzo` → "ERRORE di configurazione…" ed exit 1
+- [x] Offline con soglia 5 km: 97 treni letti, 96 validi, 10 avvisi
 
 ---
 
