@@ -1,5 +1,24 @@
 # Bitácora
 
+## 2026-12-02 — Comprensión de la arquitectura (bloque 0) y README en sencillo
+
+**Hecho**
+- Rama `rama-renfe-joaquin` publicada en GitHub por Joaco (3 commits, de las fases 1-5 a la revisión).
+- Empezado el repaso de la arquitectura en 7 bloques con la analogía del restaurante (Renfe proveedor, colector cocinero, BD despensa, API camarero, nginx portero, navegador sala). Bloque 0, "el viaje de un dato", cerrado.
+- README: nueva sección **"Cómo funciona (en sencillo)"** al principio, con el esquema `docs/arquitectura.svg` y la conclusión del bloque 0 redactada a partir de la explicación de Joaco.
+
+**Decisiones y porqué**
+- Esquema como SVG con fondo blanco y colores fijos: GitHub lo muestra igual en modo claro y oscuro, y se puede editar como texto.
+- Las conclusiones de cada bloque van al README a medida que se acuerdan: el README técnico no explicaba el proyecto a alguien que no programa.
+
+**Problemas y solución**
+- El `.env` desapareció de la carpeta. Causa: en `main` no existe el `.gitignore` de esta carpeta, así que Git veía el `.env` como fichero nuevo; al cambiar de rama, GitHub Desktop lo guardó en un *stash* junto con otros cambios de `main`. Solución: recuperar solo el `.env` del stash y añadir `.env`, `output/` y `__pycache__/` de esta carpeta a `.git/info/exclude` (lista de ignorados local, vale en todas las ramas y no se sube).
+- El colector seguía con la versión anterior a la revisión: reconstruido con `docker compose up -d --build collector` y comprobado que guarda posiciones y alertas.
+
+**Pendiente**
+- Bloques 1 a 6 (colector por dentro, BD, API, nginx y web, Docker y tests, cierre con preguntas del profesor); añadir cada conclusión al README.
+- Abrir el PR hacia `main` del repositorio del profesor.
+
 ## 2026-11-30 — Revisión senior y tests unitarios
 
 **Hecho**
