@@ -6,8 +6,8 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_DB: renfe                # il database viene creato automaticamente al primo avvio
-      # La password NON è scritta qui: Docker la prende dalla variabile
-      # d'ambiente DB_PASSWORD del tuo PC (la stessa che usa renfe_collector.py).
+      # La password NON è scritta qui: Docker la prende da DB_PASSWORD nel file
+      # .env (modello: .env.example) o dalla variabile d'ambiente del tuo PC.
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Imposta prima la variabile DB_PASSWORD}
     ports:
       # "porta_sul_PC:porta_nel_container"

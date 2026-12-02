@@ -1,0 +1,4 @@
+# Dipendenze del collector (le stesse che userà il container della Fase 2).
+# Versioni fissate: così il comportamento è identico su ogni PC e in Docker.
+requests==2.34.2
+psycopg[binary]==3.3.9

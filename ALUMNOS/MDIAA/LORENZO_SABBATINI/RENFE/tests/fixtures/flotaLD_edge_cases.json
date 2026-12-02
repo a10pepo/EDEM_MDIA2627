@@ -1,0 +1,16 @@
+{
+ "fechaActualizacion": "2026-12-02T12:00:00",
+ "trenes": [
+  {"codComercial": "TEST1", "mat": "T-MOVING-A", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 40.0, "longitud": -3.6, "time": 1796210000},
+  {"codComercial": "TEST2", "mat": "T-MOVING-B", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 40.0018, "longitud": -3.6, "time": 1796210005},
+  {"codComercial": "TEST3", "mat": "T-STOPPED", "codEstAnt": "60100", "codEstSig": "60100", "codOrigen": "60100", "codDestino": "60000", "latitud": 39.5, "longitud": -3.0, "time": 1796210000},
+  {"codComercial": "TEST4", "mat": "T-NO-LAT", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": null, "longitud": -3.6, "time": 1796210000},
+  {"codComercial": "TEST5", "mat": "T-NO-LON", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 40.0},
+  {"codComercial": "TEST6", "mat": "T-OUT-OF-RANGE", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 95.0, "longitud": -3.6, "time": 1796210000},
+  {"codComercial": "TEST7", "mat": "T-MOVING-A", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 40.0, "longitud": -3.6, "time": 1796210000},
+  {"codComercial": "TEST8", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 41.0, "longitud": -2.0, "time": 1796210000},
+  {"codComercial": "TEST9", "mat": "T-NO-TIME", "codEstAnt": "60000", "codEstSig": "60100", "codOrigen": "60000", "codDestino": "51003", "latitud": 42.0, "longitud": -1.0},
+  {"codComercial": "TEST10", "mat": "T-UNIT-1,T-UNIT-2", "codEstAnt": "92102", "codEstSig": "60000", "codOrigen": "92102", "codDestino": "60000", "latitud": 40.288254, "longitud": -3.6857448, "time": 1796210000},
+  {"codComercial": "TEST11", "mat": "T-UNIT-1", "codEstAnt": "92102", "codEstSig": "60000", "codOrigen": "92102", "codDestino": "60000", "latitud": 40.288254, "longitud": -3.6857448, "time": 1796210000}
+ ]
+}

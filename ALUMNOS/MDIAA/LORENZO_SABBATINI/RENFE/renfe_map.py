@@ -9,8 +9,11 @@
 # Installala una volta sola con:   py -m pip install folium
 #
 # I due programmi lavorano insieme, in DUE terminali diversi:
-#   terminale 1:  py .\renfe_collector.py   → scarica i treni e li salva nel DB
-#   terminale 2:  py .\renfe_map.py         → legge il DB e mostra la mappa
+#   terminale 1:  py .\collector\renfe_collector.py   → scarica i treni e li salva nel DB
+#   terminale 2:  py .\renfe_map.py                   → legge il DB e mostra la mappa
+#
+# NOTA: mappa provvisoria. Verrà sostituita dal frontend della Fase 6
+# (frontend/ + API FastAPI) e poi eliminata (vedi PLAN.md).
 #
 # Ogni volta che il browser apre la pagina, la mappa viene ricostruita con i
 # dati più recenti. La pagina si ricarica da sola ogni REFRESH_SECONDS secondi.

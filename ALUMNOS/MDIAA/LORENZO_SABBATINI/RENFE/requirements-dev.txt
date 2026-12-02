@@ -1,0 +1,13 @@
+# Dipendenze per sviluppare e testare in locale:
+#   py -m venv .venv
+#   .\.venv\Scripts\activate
+#   pip install -r requirements-dev.txt
+-r collector/requirements.txt
+
+# Test
+pytest==9.2.0
+pytest-cov==7.1.0
+responses==0.26.3        # simula le risposte HTTP di Renfe nei test
+
+# Mappa provvisoria (renfe_map.py), da togliere quando arriva il frontend della Fase 6
+folium==0.20.0

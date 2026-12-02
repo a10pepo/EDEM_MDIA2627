@@ -44,15 +44,28 @@ RENFE/
 
 ---
 
-## Fase 0 — Pulizia e basi
+## Fase 0 — Pulizia e basi ✅
 
-- [ ] 0.1 Riorganizzare le cartelle come sopra (`git mv`, per non perdere la storia)
-- [ ] 0.2 `requirements.txt` con versioni fissate (`requests`, `psycopg[binary]`, …) e `requirements-dev.txt` (`pytest`, `pytest-cov`, `responses`)
-- [ ] 0.3 `.env.example` con tutte le variabili, documentate e senza valori segreti. Aggiungere `.env` a `.gitignore`
-- [ ] 0.4 Sostituire `vehicle_positions_LD.json` (formato GTFS-RT, non lo legge nessuno) con un campione **flotaLD** reale: `data/flotaLD_sample.json`. Deve contenere almeno una coppia di treni vicini, un treno fermo, un treno senza coordinate e un duplicato
-- [ ] 0.5 Eliminare `renfe_map.py` quando la Fase 6 sarà pronta. Spostare `mappa.html` in `frontend/` come punto di partenza
+- [x] 0.1 Cartelle riorganizzate con `git mv`: `collector/renfe_collector.py`, `analysis/verifica_stazioni.sql`, `frontend/mappa.html`. `api/`, `db/`, `tests/unit/` e `tests/integration/` verranno create nelle loro fasi
+- [x] 0.2 `collector/requirements.txt` (`requests==2.34.2`, `psycopg[binary]==3.3.9`) e `requirements-dev.txt` (`pytest==9.2.0`, `pytest-cov==7.1.0`, `responses==0.26.3`, più `folium` finché esiste la mappa provvisoria)
+- [x] 0.3 `.env.example` con tutte le variabili documentate. `.gitignore` locale che esclude `.env`, cache e copertura
+- [x] 0.4 `vehicle_positions_LD.json` (formato GTFS-RT) eliminato. Al suo posto:
+  - `data/flotaLD_sample.json`: snapshot **reale** del 02/12/2026 con 97 treni, di cui 20 fermi e 1 coppia vicina (due treni fermi nella stessa stazione)
+  - `tests/fixtures/flotaLD_edge_cases.json`: casi **sintetici** che il feed reale quasi mai contiene: coppia nella stessa direzione a 200 m, treno fermo, coordinate mancanti, coordinate fuori range, duplicato, `mat` mancante, `time` mancante
+- [x] 0.5 `mappa.html` spostata in `frontend/` come punto di partenza. `renfe_map.py` resta nella cartella principale fino alla Fase 6 (i percorsi nei commenti sono aggiornati)
 
-**Test:** `pip install -r requirements-dev.txt` va a buon fine in un venv pulito. `git status` non mostra file segreti.
+**Test eseguiti:**
+- [x] `pip install -r requirements-dev.txt` in un venv pulito va a buon fine
+- [x] `.env` risulta ignorato da git (`git check-ignore`), `.env.example` no
+- [x] `docker compose config` valida il compose
+- [x] Il parser attuale sui due campioni: reale 97 → 97 validi e 1 avviso. Edge cases 9 → 5 validi, l'avviso "STESSA DIREZIONE" a 200 m c'è, e coordinate mancanti, fuori range e duplicato vengono scartati
+- [ ] ⚠ Il parser attuale **accetta** i treni senza `mat` e senza `time`. Il treno senza `mat` farebbe fallire l'INSERT: si corregge in 1.3
+- [x] Con Docker: `docker compose up -d` avvia Postgres e il volume conserva i dati vecchi (4.474 posizioni, 231 avvisi del 12/11). Il collector si collega e salva (99 treni validi, 78 posizioni nuove e 4 avvisi per giro). La mappa provvisoria risponde 200 su `localhost:8000`
+- [ ] ⚠ **Problema scoperto con i dati reali:** `mat` può contenere **più unità separate da virgola** (`"121001,121017"`, cioè una doppia composizione). La stessa unità fisica può comparire in due servizi contemporaneamente, per esempio `"121001,121017"` e `"121001"`. Il risultato è un avviso a **0 m tra un treno e se stesso**, che viola la regola "mai confrontare un treno con se stesso". Si corregge in 1.3b. Il caso è aggiunto in `tests/fixtures/flotaLD_edge_cases.json` (TEST10/TEST11)
+
+**Note emerse:**
+- In un venv creato nella cartella temporanea, Windows (Smart App Control) blocca la DLL di `psycopg-binary`. Con il Python di sistema funziona. In Docker il problema non c'è
+- `print` con "→" e "⚠️" va in errore su una console Windows cp1252: è un motivo in più per passare a `logging` (1.7)
 
 ---
 
@@ -61,10 +74,11 @@ RENFE/
 - [ ] 1.1 Leggere la configurazione da variabili d'ambiente: `ALERT_DISTANCE_METERS` (default 500), `POLL_INTERVAL_SECONDS` (default 15, minimo 15), `MAX_POSITION_AGE_SECONDS`, `DB_*`
 - [ ] 1.2 Rendere le chiamate HTTP robuste: `timeout=10`, `raise_for_status()`, `try/except` intorno a ogni giro. Su errore HTTP, JSON non valido o risposta vuota (`trenes` vuoto) scrive un log e passa al giro successivo, senza chiudersi
 - [ ] 1.3 Aggiungere validazioni: scartare i treni senza `mat` (oggi fanno fallire l'INSERT per il `NOT NULL`) e quelli con `time` mancante o troppo vecchio (più di `MAX_POSITION_AGE_SECONDS`). Treni con posizioni vecchie producono avvisi falsi
+- [ ] 1.3b Gestire le **unità multiple**: dividere `mat` sulla virgola in un insieme di unità. Se due record condividono almeno un'unità sono lo **stesso convoglio fisico**: si tiene un solo record (quello con il `time` più recente) e non si confrontano mai tra loro. In `train_positions` salvare anche `units TEXT[]`
 - [ ] 1.4 Arricchire gli avvisi: coordinate di entrambi i treni, `position_time` di entrambi, soglia e ora di cattura (sono richiesti dalla consegna)
 - [ ] 1.5 Gestire la riconnessione al DB: se Postgres cade, ritentare con backoff (1, 2, 4… fino a 30 s) invece di terminare
 - [ ] 1.6 Modalità offline: `SOURCE_FILE=data/flotaLD_sample.json` legge il campione invece dell'API
-- [ ] 1.7 Usare `logging` (con livello configurabile) al posto di `print`, con un riepilogo di una riga per giro
+- [ ] 1.7 Usare `logging` (con livello configurabile) al posto di `print`, con un riepilogo di una riga per giro. Configurare l'output in UTF-8, così i caratteri come "→" funzionano anche sulla console Windows
 - [ ] 1.8 Mettere il programma principale sotto `if __name__ == "__main__":`, così i test possono importare le funzioni
 - [ ] 1.9 Correggere `classify_pair`: oggi "direzioni opposte = binari diversi" è **falso sulle linee a binario unico** (lì è il caso più pericoloso). Fino alla Fase 7 il messaggio diventa "direzioni opposte (binario non determinabile)"
 

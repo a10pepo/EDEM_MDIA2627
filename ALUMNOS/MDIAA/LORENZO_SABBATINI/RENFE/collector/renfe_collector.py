@@ -1,5 +1,5 @@
 # =============================================================================
-# renfe_collector.py  ←  IL FILE DA AVVIARE:  py .\renfe_collector.py
+# renfe_collector.py  ←  IL FILE DA AVVIARE:  py .\collector\renfe_collector.py
 #
 # Ogni 15 secondi scarica la posizione dei treni Renfe, scarta i dati non
 # validi, stampa gli avvisi per i treni troppo vicini e salva tutto in Postgres.

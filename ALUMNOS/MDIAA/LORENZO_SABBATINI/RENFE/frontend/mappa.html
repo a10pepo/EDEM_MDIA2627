@@ -1,8 +1,8 @@
 <!doctype html>
 <!--
-  mappa.html — la pagina della mappa. NON si apre con doppio clic:
-  la serve renfe_map.py all'indirizzo http://localhost:8000
-  Ogni 15 secondi chiede al server i treni e gli avvisi e ridisegna la mappa.
+  mappa.html — PUNTO DI PARTENZA del frontend della Fase 6 (vedi PLAN.md).
+  Oggi NON è collegata a niente: chiama /api/trains, /api/alerts e /api/trail,
+  che verranno esposti dal backend FastAPI (Fase 5) tramite il proxy nginx.
 -->
 <html lang="it">
 <head>
