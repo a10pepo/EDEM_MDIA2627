@@ -1,5 +1,18 @@
 # Bitácora
 
+## 2026-12-03 — Cierre a la espera de la revisión
+
+**Hecho**
+- Contenedores apagados con `docker compose down`, conservando el volumen de datos (1,6 GB, historial desde el 12 de noviembre). Se vuelve a levantar con `docker compose up -d`.
+- Borradas 5 imágenes de Docker de pruebas anteriores que ya no se usaban (~1,2 GB).
+
+**Decisiones y porqué**
+- No se borra el volumen todavía: borrarlo no tiene vuelta atrás y conviene poder hacer una demo con historial mientras el PR esté abierto. El profesor no lo necesita: al levantar el proyecto en su PC se crea su propia base de datos vacía.
+
+**Pendiente**
+- Revisión y merge del PR por parte del profesor.
+- Después: `docker compose down -v`, borrar las imágenes `renfe_e2e-*` y quitar el worktree `EDEM_MDIA2627-renfe`.
+
 ## 2026-12-03 — PR abierto y carpeta renombrada a RENFE
 
 **Hecho**
