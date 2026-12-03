@@ -1,3 +1,5 @@
+name: renfe_e2e                                                  # nombre fijo del proyecto: conserva contenedores y datos aunque cambie la carpeta
+
 services:
   db:
     image: postgres:16-alpine
