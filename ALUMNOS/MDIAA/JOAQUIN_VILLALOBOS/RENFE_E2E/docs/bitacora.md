@@ -1,5 +1,20 @@
 # Bitácora
 
+## 2026-12-03 — Bloque 4 (nginx y la web)
+
+**Hecho**
+- Bloque 4 de comprensión cerrado: Joaco explicó nginx como el anfitrión que recibe y pasa el pedido al camarero (sin lógica de negocio) y que `app.js` se ejecuta en el navegador. Conclusión añadida al README.
+
+**Decisiones y porqué**
+- La web se describe como "la sala; técnicamente, el cliente de la API" porque Joaco preguntó si la web no era el cliente: en la analogía el cliente es la persona, en el modelo cliente-servidor el cliente es la web.
+
+**Problemas y solución**
+- "Si la API cae no se pinta nada": no es así. nginx sigue entregando la página; si ya estaba abierta quedan los últimos trenes atenuados con banda roja (comprobado en `app.js`), y si se abre con la API caída se ve el mapa sin trenes.
+- "Se pregunta cada 5 s para validar la infraestructura": el motivo principal es que no se sabe en qué segundo publica Renfe; preguntando cada 5 s cada foto nueva se detecta como mucho 5 s tarde. Detectar antes una caída es un efecto secundario.
+
+**Pendiente**
+- Bloques 5 y 6 (Docker y tests, cierre). Push de los commits y PR al terminar.
+
 ## 2026-12-03 — Bloque 3 (la API)
 
 **Hecho**
