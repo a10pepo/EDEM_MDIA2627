@@ -42,6 +42,12 @@ Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **provee
 
 **La web (la sala; técnicamente, el cliente de la API).** Son tres ficheros: `index.html` (la estructura), `styles.css` (el aspecto) y `app.js` (el comportamiento). Se ejecutan **en tu navegador**, no en Docker. Cada 5 s pide posiciones y alertas, porque no se sabe en qué segundo publica Renfe y así cada foto nueva se detecta enseguida; si no ha cambiado nada, no repinta. Los trenes se deslizan de una posición a la siguiente en vez de saltar. Si la API se cae, se quedan los últimos trenes atenuados junto a una banda roja: se ve lo último que se supo, pero queda claro que no está actualizado. El mapa de fondo lo dibuja Leaflet con un mapa de Esri: nuestro código solo pinta encima los trenes, las alertas y el panel.
 
+**Docker (las recetas).** Cada pieza tiene su `Dockerfile`, la receta de lo que lleva dentro: versión de Python, librerías y ficheros. Con ella se construye una **imagen** (el plato envasado), y una imagen en marcha es un **contenedor** (el plato servido). Así el proyecto funciona igual en cualquier PC: solo hace falta Docker, no Python ni PostgreSQL.
+
+**Docker Compose (el encargado).** `docker-compose.yml` dice qué piezas hay y cómo se conectan: servicios, volumen de datos, puertos (solo accesibles desde tu PC) y configuración del `.env`. Con `docker compose up` lo levanta todo y respeta el orden: el colector y la API esperan a que la base de datos esté lista (*healthcheck*).
+
+**Los tests (el inspector).** 88 tests unitarios comprueban cada pieza por separado, incluidos los casos límite, como dos trenes a exactamente 1.000 m con umbral de 1.000 m. Usan datos simulados, sin internet ni base de datos real, así que siempre dan el mismo resultado y tardan menos de un segundo. Se comprobó que detectan errores de verdad: cambiar «menor que» por «menor o igual» pone 4 en rojo. No hay tests del flujo completo.
+
 ## Inicio rápido
 
 ```bash
