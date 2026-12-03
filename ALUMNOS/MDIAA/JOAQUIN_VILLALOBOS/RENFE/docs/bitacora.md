@@ -1,5 +1,20 @@
 # Bitácora
 
+## 2026-12-03 — PR abierto y carpeta renombrada a RENFE
+
+**Hecho**
+- Bloque 6 (simulacro de preguntas del profesor) hecho; las respuestas afinadas quedan en una chuleta privada fuera del repositorio, por decisión de Joaco.
+- Joaco subió los commits y abrió el PR [a10pepo/EDEM_MDIA2627#442](https://github.com/a10pepo/EDEM_MDIA2627/pull/442).
+- Carpeta renombrada de `RENFE_E2E` a `RENFE`. `docker-compose.yml` lleva ahora `name: renfe_e2e` para conservar los contenedores y el volumen con los datos (2,7 millones de posiciones desde el 12 de noviembre). Todo levantado de nuevo y 88 tests en verde.
+
+**Problemas y solución**
+- La validación automática del PR falló: "Esta Carpeta no es correcta, comprueba el nombre exacto de la carpeta: RENFE_E2E". El validador (`.github/code/pr_validation.py`) exige que la carpeta del alumno se llame como una del profesor en `PROFESORES/COMUN` o `PROFESORES/MDIA`; el ejercicio está en `PROFESORES/COMUN/RENFE`. Solución: renombrar a `RENFE`, como el resto de compañeros.
+- Sin fijar el nombre del proyecto, Docker Compose lo toma de la carpeta y habría creado contenedores nuevos y una base de datos vacía. De ahí el `name: renfe_e2e`.
+- Windows no dejó renombrar la carpeta (la tenía abierta VS Code): se movió su contenido a `RENFE` con `git mv` y la carpeta vieja quedó vacía; se borra al cerrar VS Code.
+
+**Pendiente**
+- Que la validación del PR pase y la revisión del profesor. Después, quitar el worktree `EDEM_MDIA2627-renfe`.
+
 ## 2026-12-03 — Bloque 5 (Docker y tests)
 
 **Hecho**
