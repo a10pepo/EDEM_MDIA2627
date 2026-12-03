@@ -1,5 +1,18 @@
 # Bitácora
 
+## 2026-12-03 — Bloque 5 (Docker y tests)
+
+**Hecho**
+- Bloque 5 de comprensión cerrado: Joaco explicó Docker como un entorno que se replica igual con los mismos ficheros, y los tests como comprobaciones de escenarios esperados y casos límite. Acertó por qué el colector espera a la base de datos y por qué los tests no dependen de la red. Conclusión añadida al README.
+
+**Problemas y solución**
+- Mezclaba el papel del `Dockerfile` (qué lleva una pieza) y del `docker-compose.yml` (cómo se levantan y conectan todas, incluidos los volúmenes): aclarado con una tabla.
+- "Los tests validan el flujo completo": los nuestros son unitarios, pieza por pieza; no hay tests de integración. Queda dicho en el README.
+- "El profesor tendría que dockerizar con una imagen de Python": ya está hecho; solo necesita Docker, el `.env` y `docker compose up --build`.
+
+**Pendiente**
+- Bloque 6 (cierre con preguntas del profesor). Push de los commits y PR al terminar.
+
 ## 2026-12-03 — Bloque 4 (nginx y la web)
 
 **Hecho**
