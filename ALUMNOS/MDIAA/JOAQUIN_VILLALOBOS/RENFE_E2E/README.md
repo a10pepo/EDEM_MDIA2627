@@ -11,6 +11,17 @@ Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **provee
 
 **El viaje de un dato.** Renfe publica cada 15 s la posición de los trenes en un JSON. El **colector** (`renfe_collector.py`, un programa en Python dentro de Docker) es el ETL del proyecto y tiene las reglas de negocio. En cada vuelta sigue siempre el mismo orden: extrae el JSON, limpia los datos, compara cada pareja de trenes para detectar **alertas** y lo guarda todo en **PostgreSQL**. La **API** (FastAPI) lee de la base de datos y responde a lo que le preguntan, con la misma regla de alerta que el colector (`geo.py`). **nginx**, un servidor web ligero y estándar, entrega la página al navegador y le pasa sus preguntas a la API. El **navegador** pinta el mapa y vuelve a preguntar cada 5 s. Cada pieza hace una sola cosa: si una falla, las demás siguen, y el navegador nunca toca la base de datos.
 
+**El colector (el cocinero).** Es un programa de Python que repite cuatro pasos cada 15 segundos:
+
+1. **Pedir:** descarga de Renfe la posición de todos los trenes (un GET a su URL pública).
+2. **Limpiar:** descarta los datos que no sirven y quita los repetidos.
+3. **Decidir:** mide la distancia en línea recta de cada pareja de trenes, una sola vez por pareja, como un saludo entre amigos: con 7 personas salen 21 saludos, no 42. Si están a menos de **4.000 m** hay alerta, salvo que estén a menos de 1 m: entonces es el mismo tren repetido en los datos.
+4. **Guardar:** mete posiciones y alertas en la base de datos. Ahí termina su trabajo; la API, nginx y la web solo leen lo que dejó.
+
+**¿Por qué 4.000 m y no los 1.000 m del enunciado?** Un AVE a 300 km/h necesita unos 3-4 km para frenar en emergencia, y además recorre más de 1 km entre dos lecturas de Renfe (cada 15 s). Con 1.000 m la alerta llegaría cuando ya no se puede frenar. En una lectura real, pasar de 1.000 a 4.000 m subió las alertas de 2 a 7, así que no satura. Para volver al valor del enunciado basta con poner `ALERT_DISTANCE_METERS=1000` en el `.env`, sin tocar el código.
+
+**Falsas alertas.** Renfe no publica el origen, el destino ni el sentido de cada tren, ni por qué vía circula. Por eso no se pueden descartar dos trenes que se cruzan en sentidos contrarios por vías distintas, ni dos trenes parados en la misma estación: también dan alerta aunque no haya peligro. Ver [Limitaciones](#limitaciones-conocidas) y [Mejoras](#mejoras-recomendadas-no-implementadas).
+
 ## Inicio rápido
 
 ```bash
@@ -70,7 +81,7 @@ Variables de entorno:
 
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `ALERT_DISTANCE_METERS` | `1000` | Umbral de alerta en metros (alerta si distancia **<** umbral) |
+| `ALERT_DISTANCE_METERS` | `4000` | Umbral de alerta en metros (alerta si distancia **<** umbral). El enunciado pide 1000; ver [por qué 4.000 m](#cómo-funciona-en-sencillo) |
 | `POLL_INTERVAL_SECONDS` | `15` | Segundos entre lecturas (mínimo 15) |
 | `RUN_ONCE` | `false` | `true` → una sola lectura y termina |
 | `RENFE_SAMPLE_FILE` | — | Si se define, lee ese JSON local en vez de la API (sin conexión) |
@@ -87,14 +98,14 @@ $env:RENFE_SAMPLE_FILE = "sample/vehicle_positions_sample.json"; $env:RUN_ONCE =
 ### Ejemplo sin conexión
 
 `sample/vehicle_positions_sample.json` es una respuesta **anonimizada** (ids `T000x`, paradas `S000x`) con casos de prueba:
-dos trenes a ~500 m (genera alerta con umbral 1000 m), un tren duplicado, dos trenes en el mismo punto,
+dos trenes a ~500 m (generan alerta con el umbral por defecto), un tren duplicado, dos trenes en el mismo punto,
 un tren sin `stopId`, uno sin posición, uno con latitud fuera de rango y uno con latitud en texto.
 
-Salida esperada con umbral 1000 m:
+Salida esperada con el umbral por defecto (4000 m; con 1000 m sale lo mismo):
 
 ```
 9 leídos, 5 válidos, 3 descartados, 1 duplicados
-1 alertas con umbral 1000.0 m (1 pares ignorados por estar en el mismo punto)
+1 alertas con umbral 4000.0 m (1 pares ignorados por estar en el mismo punto)
 ALERTA  T0001 <-> T0002  500.4 m
 ```
 
@@ -145,7 +156,7 @@ El puerto se publica solo en `127.0.0.1`, así que no es accesible desde otros e
 
 > `sql/init.sql` solo se ejecuta cuando el volumen está vacío. Si cambias el esquema: `docker compose down -v`.
 
-### Ejemplo de alerta (real, guardada en SQL)
+### Ejemplo de alerta (real, guardada en SQL cuando el umbral era 1000 m)
 
 ```
  vehicle_id_a | vehicle_id_b | distance_meters | threshold_meters |  received_at
@@ -190,7 +201,7 @@ Si la base de datos no responde, todos los endpoints devuelven **503** `{"detail
 |---|---|---|
 | `API_HOST_PORT` | `8000` | Puerto de tu PC para la API |
 | `FRESHNESS_SECONDS` | `120` | Una posición es "reciente" si tiene menos de esta antigüedad (`received_at`) |
-| `ALERT_DISTANCE_METERS` | `1000` | Mismo umbral que el colector (para `would_alert`) |
+| `ALERT_DISTANCE_METERS` | `4000` | Mismo umbral que el colector (para `would_alert`) |
 
 ```bash
 docker compose logs -f api          # peticiones y errores de la API
@@ -246,7 +257,8 @@ Se comprobó que los tests detectan fallos reales: cambiar `<` por `<=` en el um
 
 ## Limitaciones conocidas
 
-- No hay información de vía: dos trenes en vías paralelas o en una estación generan alerta aunque no compartan vía.
+- **Falsas alertas:** el feed no trae origen, destino, sentido ni vía. Dos trenes que se cruzan en sentidos contrarios por vías distintas, o que están parados en la misma estación, generan alerta aunque no haya peligro. Con 4.000 m hay más casos de este tipo que con 1.000 m.
+- **No es una alerta de seguridad real:** Renfe actualiza cada ~15 s y un AVE recorre más de 1 km en ese tiempo. La seguridad real la dan los sistemas de señalización de la vía (ERTMS, ASFA).
 - Haversine supone una Tierra esférica (error < 0,5 %, despreciable frente al error GPS).
 - Ignorar los pares a menos de 1 m podría ocultar un caso real de dos trenes distintos en el mismo punto.
 - **`header.timestamp` va 1 h por detrás** de la hora real (p. ej. `13:33:24Z` en una lectura recibida a las `14:33:33Z`, en noviembre). Lo más probable es que Renfe publique la hora peninsular como si fuera UTC (no se ha comprobado en horario de verano). No se corrige a mano para no inventar datos: `position_timestamp` se guarda tal cual y todo lo que depende de "reciente" usa `received_at`, la hora del colector.
@@ -256,6 +268,10 @@ Se comprobó que los tests detectan fallos reales: cambiar `<` por `<=` en el um
 
 - **Retención:** borrar posiciones de más de N días (por ejemplo, una tarea diaria en el colector) o guardar `raw_payload` solo en una muestra.
 - **Usuario de solo lectura** en PostgreSQL para la API (hoy usa el mismo usuario que el colector, que puede escribir).
-- **Etiquetar alertas** (sentido por paridad del número de tren, ambos parados en la misma estación) y umbral por tipo de tren con `flotaLD.json`.
+- **Reducir falsas alertas:**
+  - **Ambos parados:** el feed sí dice si cada tren está parado en una estación (`current_status = STOPPED_AT`). Si los dos lo están, no hay peligro.
+  - **¿Se acercan o se alejan?** Comparar la distancia de la pareja con la de la lectura anterior y alertar solo si se acercan.
+  - **Origen, destino y sentido:** cruzar el `trip_id` con el horario oficial de Renfe (GTFS estático) o deducir el sentido por la paridad del número de tren. Aun así no se sabría la vía.
+  - **Umbral por tipo de tren** (AVE, Alvia, Media Distancia...) con `flotaLD.json`: un tren lento necesita menos distancia para frenar.
 - **Integridad del CDN:** añadir `integrity` (SRI) a los `<script>`/`<link>` de Leaflet.
 - **Mapa folium del colector:** ya es redundante con el frontend; se puede desactivar con `MAP_OUTPUT=` vacío.

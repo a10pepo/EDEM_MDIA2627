@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from geo import distancia_metros, es_alerta                         #Haversine y regla de alerta, los mismos que usa el colector
 
 """Configuracion por variables de entorno (nunca credenciales en el codigo)"""
-UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "1000"))           #Mismo umbral que el colector
+UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "4000"))           #Mismo umbral que el colector
 RECIENTE_SEGUNDOS = int(os.getenv("FRESHNESS_SECONDS", "120"))              #Una posicion es "reciente" si tiene menos de esto
 
 pool = ConnectionPool(
