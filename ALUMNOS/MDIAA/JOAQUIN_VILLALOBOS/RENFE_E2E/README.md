@@ -22,6 +22,15 @@ Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **provee
 
 **Falsas alertas.** Renfe no publica el origen, el destino ni el sentido de cada tren, ni por qué vía circula. Por eso no se pueden descartar dos trenes que se cruzan en sentidos contrarios por vías distintas, ni dos trenes parados en la misma estación: también dan alerta aunque no haya peligro. Ver [Limitaciones](#limitaciones-conocidas) y [Mejoras](#mejoras-recomendadas-no-implementadas).
 
+**La base de datos (la despensa).** Es un PostgreSQL en su propio contenedor que guarda dos tablas: `train_positions` (una fila por tren y lectura) y `train_alerts` (una fila por pareja demasiado cerca).
+
+- **Solo escribe el colector.** La API únicamente lee, y la web nunca toca la base de datos: le pide los datos a la API.
+- **Los datos sobreviven** a reinicios y apagados porque viven en un volumen de Docker (`db_data`). Solo se borran con `docker compose down -v`.
+- **Se protege sola de duplicados:** una regla impide guardar dos veces el mismo tren con la misma hora de foto. Si Renfe no ha actualizado y el colector lee la misma foto otra vez, se queda la primera y la copia se descarta.
+- **Todo o nada:** cada lectura se guarda entera o no se guarda.
+- **Índices**, como los de un libro, para encontrar rápido la última posición de cada tren entre millones de filas.
+- **Mejora pendiente:** darle a la API un usuario de solo lectura. Hoy usa el mismo que el colector y, aunque no escribe, podría hacerlo.
+
 ## Inicio rápido
 
 ```bash

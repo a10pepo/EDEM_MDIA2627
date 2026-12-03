@@ -1,5 +1,19 @@
 # Bitácora
 
+## 2026-12-03 — Bloque 2 (la base de datos)
+
+**Hecho**
+- Bloque 2 de comprensión cerrado: Joaco explicó la base de datos con sus palabras y acertó lo del volumen (los datos sobreviven salvo `down -v`) y que la API solo lee. Conclusión añadida al README en "Cómo funciona (en sencillo)".
+
+**Decisiones y porqué**
+- La conclusión deja claro que la web no habla con la base de datos sino con la API, y que la API podría escribir aunque no lo haga (usa el mismo usuario que el colector): son las dos confusiones que salieron al repasarlo.
+
+**Problemas y solución**
+- Confusión con los duplicados ("¿se guarda alguna fila?"): se aclaró con una línea de tiempo. La primera foto se guarda; la copia idéntica que llega después se descarta por la regla `UNIQUE` de la propia base de datos, no por `raw_payload`.
+
+**Pendiente**
+- Bloques 3 a 6 (API, nginx y web, Docker y tests, cierre). Push de los commits y PR al terminar.
+
 ## 2026-12-03 — Bloque 1 (el colector) y umbral de 4.000 m
 
 **Hecho**
