@@ -1,5 +1,23 @@
 # Bitácora
 
+## 2026-12-03 — Bloque 1 (el colector) y umbral de 4.000 m
+
+**Hecho**
+- Bloque 1 de comprensión cerrado: Joaco explicó el colector con sus palabras (pedir, limpiar, decidir, guardar) y acertó el test del umbral (999 m sí, 0,4 m no, 1.000 m exactos no). Conclusión añadida al README en "Cómo funciona (en sencillo)".
+- Umbral por defecto cambiado de 1.000 a **4.000 m** en `.env.example`, `docker-compose.yml`, `renfe_collector.py` y `api/main.py`. Colector y API reconstruidos; la API ya devuelve `threshold_meters: 4000`. 88 tests en verde (usan su propio umbral de 1000 fijo, así que no dependen del valor por defecto).
+- README: justificación del cambio, falsas alertas por falta de origen/destino/vía en el feed, y mejoras para reducirlas.
+
+**Decisiones y porqué**
+- 4.000 m: un AVE a 300 km/h necesita unos 3-4 km para frenar y recorre más de 1 km entre dos lecturas (15 s). Con 1.000 m la alerta llegaría tarde. Probado sobre una lectura real: 2 alertas con 1.000 m, 3 con 2.000 m, 7 con 4.000 m; no satura. Se vuelve al valor del enunciado cambiando solo el `.env`.
+- Filtrar falsas alertas por sentido no se implementa: el feed solo trae `tripId`, `stopId` y `currentStatus`, sin origen, destino ni vía. Queda como mejora (ambos parados en estación, se acercan/se alejan, cruzar con el GTFS estático).
+
+**Problemas y solución**
+- Joaco necesitaba seguir en `main` con otro ejercicio y ver RENFE a la vez. Se creó un *worktree* `EDEM_MDIA2627-renfe` (junto a la carpeta del repo, fuera de él) con `rama-renfe-joaquin` y una copia del `.env`. Al terminar el PR se quita con `git worktree remove`.
+
+**Pendiente**
+- Bloques 2 a 6 (BD, API, nginx y web, Docker y tests, cierre).
+- PR hacia `main` del profesor cuando estén todos los commits arriba; después, quitar el worktree.
+
 ## 2026-12-02 — Comprensión de la arquitectura (bloque 0) y README en sencillo
 
 **Hecho**

@@ -8,7 +8,7 @@ from geo import distancia_metros, mismo_punto, es_alerta            #Haversine y
 URL = "https://gtfsrt.renfe.com/vehicle_positions_LD.json"          #URL a la que le quiero pegar
 
 """Configuracion por variables de entorno (con valor por defecto si no se definen)"""
-UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "1000"))           #Umbral de alerta en metros
+UMBRAL_METROS = float(os.getenv("ALERT_DISTANCE_METERS", "4000"))           #Umbral de alerta en metros
 INTERVALO_SEGUNDOS = max(15, int(os.getenv("POLL_INTERVAL_SECONDS", "15"))) #Cada cuanto se consulta. Nunca menos de 15 s (Renfe actualiza cada ~15 s)
 UNA_SOLA_VEZ = os.getenv("RUN_ONCE", "false").lower() == "true"             #true -> hace una lectura y termina (util para probar)
 FICHERO_EJEMPLO = os.getenv("RENFE_SAMPLE_FILE")                            #Si se define, se lee este fichero local en vez de la URL (desarrollo sin conexion)

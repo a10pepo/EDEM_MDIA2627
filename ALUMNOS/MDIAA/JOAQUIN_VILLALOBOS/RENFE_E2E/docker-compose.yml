@@ -28,7 +28,7 @@ services:
       DB_NAME: ${DB_NAME:-renfe}
       DB_USER: ${DB_USER:-renfe}
       DB_PASSWORD: ${DB_PASSWORD}
-      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-4000}
       POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-15}
       MAP_OUTPUT: /app/output/mapa.html
     volumes:
@@ -48,7 +48,7 @@ services:
       DB_NAME: ${DB_NAME:-renfe}
       DB_USER: ${DB_USER:-renfe}
       DB_PASSWORD: ${DB_PASSWORD}
-      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-1000}      # mismo umbral que el colector
+      ALERT_DISTANCE_METERS: ${ALERT_DISTANCE_METERS:-4000}      # mismo umbral que el colector
       FRESHNESS_SECONDS: ${FRESHNESS_SECONDS:-120}               # posicion "reciente" = menos de esta antiguedad
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8000}:8000"                  # Swagger en http://localhost:8000/docs
