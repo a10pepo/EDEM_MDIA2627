@@ -38,6 +38,10 @@ Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **provee
 - **Si algo falla, lo explica con un código HTTP:** 404 (no existe), 409 (posición anticuada), 422 (pregunta mal hecha) o 503 (base de datos caída). No se cae: cuando vuelve la base de datos, sigue funcionando sola.
 - **Datos recientes:** solo da por buena una posición de menos de 2 minutos.
 
+**nginx (el anfitrión).** Es la única puerta de entrada (`localhost:8080`) y no tiene lógica de negocio: te recibe, te sienta y pasa tu pedido al camarero. Hace dos cosas: entrega los ficheros de la web y reenvía a la API todo lo que empieza por `/api/`. El navegador nunca ve la API ni la base de datos. Si la API se cae, nginx sigue entregando la página, y la web muestra una banda roja en vez de un error en blanco.
+
+**La web (la sala; técnicamente, el cliente de la API).** Son tres ficheros: `index.html` (la estructura), `styles.css` (el aspecto) y `app.js` (el comportamiento). Se ejecutan **en tu navegador**, no en Docker. Cada 5 s pide posiciones y alertas, porque no se sabe en qué segundo publica Renfe y así cada foto nueva se detecta enseguida; si no ha cambiado nada, no repinta. Los trenes se deslizan de una posición a la siguiente en vez de saltar. Si la API se cae, se quedan los últimos trenes atenuados junto a una banda roja: se ve lo último que se supo, pero queda claro que no está actualizado. El mapa de fondo lo dibuja Leaflet con un mapa de Esri: nuestro código solo pinta encima los trenes, las alertas y el panel.
+
 ## Inicio rápido
 
 ```bash
