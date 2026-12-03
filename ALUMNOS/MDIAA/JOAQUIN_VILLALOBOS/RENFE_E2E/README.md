@@ -31,6 +31,13 @@ Como en un restaurante, cada pieza tiene un único trabajo: Renfe es el **provee
 - **Índices**, como los de un libro, para encontrar rápido la última posición de cada tren entre millones de filas.
 - **Mejora pendiente:** darle a la API un usuario de solo lectura. Hoy usa el mismo que el colector y, aunque no escribe, podría hacerlo.
 
+**La API (el camarero).** Es un programa de Python con FastAPI, en su propio contenedor. Recibe preguntas de la web (o de cualquiera, con `curl` o Swagger), busca los datos en la despensa y los devuelve en JSON. No calcula alertas nuevas ni guarda nada.
+
+- **Su carta son 5 endpoints:** posiciones, alertas, un tren, la distancia entre dos trenes y su estado (`/health`). Se pueden probar en `localhost:8000/docs` (Swagger).
+- **Una sola regla:** `/getDistancia` usa la misma regla de alerta que el colector (`geo.py`), así que nunca se contradicen.
+- **Si algo falla, lo explica con un código HTTP:** 404 (no existe), 409 (posición anticuada), 422 (pregunta mal hecha) o 503 (base de datos caída). No se cae: cuando vuelve la base de datos, sigue funcionando sola.
+- **Datos recientes:** solo da por buena una posición de menos de 2 minutos.
+
 ## Inicio rápido
 
 ```bash

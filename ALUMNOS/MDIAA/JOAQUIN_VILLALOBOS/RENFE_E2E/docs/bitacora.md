@@ -1,5 +1,19 @@
 # Bitácora
 
+## 2026-12-03 — Bloque 3 (la API)
+
+**Hecho**
+- Bloque 3 de comprensión cerrado: Joaco explicó la API como el camarero entre la web y la despensa y acertó las tres preguntas (404 si el tren no existe; 503 si cae la BD y recuperación sin reiniciar; una sola regla en `geo.py` para que colector y API no se contradigan). Conclusión añadida al README.
+
+**Decisiones y porqué**
+- Se recalca que a la API no solo le pregunta la web, también `curl` o Swagger: por eso tiene la carta documentada en `/docs`.
+
+**Problemas y solución**
+- En la analogía, la base de datos es la despensa y no la cocina (la cocina es el colector); aclarado.
+
+**Pendiente**
+- Bloques 4 a 6 (nginx y web, Docker y tests, cierre). Push de los commits y PR al terminar.
+
 ## 2026-12-03 — Bloque 2 (la base de datos)
 
 **Hecho**
