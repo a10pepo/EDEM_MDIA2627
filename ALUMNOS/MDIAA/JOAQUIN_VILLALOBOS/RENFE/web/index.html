@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>RENFE · Proximidad</title>
+  <meta name="theme-color" content="#0d1117">
+  <!-- Leaflet: libreria de mapas. Version fija desde CDN (sin paso de compilacion) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="mapa" aria-label="Mapa de trenes"></div>
+
+  <!-- Bandas de estado: solo se ven cuando hay un problema -->
+  <div id="banda" class="banda" role="status" hidden></div>
+
+  <aside id="panel" class="panel">
+    <!-- Cabecera: en movil, al tocarla se despliega/pliega el panel -->
+    <header id="cabecera" class="cabecera">
+      <span class="asa" aria-hidden="true"></span>
+      <div class="titulo">
+        <span id="estado-punto" class="punto cargando" aria-hidden="true"></span>
+        <h1>RENFE · Proximidad</h1>
+      </div>
+      <p id="ultima" class="secundario">Conectando…</p>
+
+      <div class="kpis">
+        <div><b id="kpi-trenes">—</b><small>trenes</small></div>
+        <div class="rojo"><b id="kpi-alertas">—</b><small>alertas ahora</small></div>
+        <div><b id="kpi-umbral">—</b><small>umbral</small></div>
+      </div>
+    </header>
+
+    <div class="cuerpo">
+      <section>
+        <h2>Alertas en la última lectura</h2>
+        <ul id="alertas-ahora" class="alertas"><li class="vacio">Cargando…</li></ul>
+      </section>
+
+      <section>
+        <h2 id="titulo-antes">Últimos 30 minutos</h2>
+        <ul id="alertas-antes" class="alertas antes"><li class="vacio">Cargando…</li></ul>
+      </section>
+
+      <div class="leyenda">
+        <span><i class="tren"></i>Tren</span>
+        <span><i class="alerta"></i>En alerta</span>
+        <span><i class="linea"></i>Pareja</span>
+      </div>
+
+      <p class="aviso">Datos operativos orientativos (retraso e imprecisión GPS posibles).
+        <strong>No es un sistema de seguridad ferroviaria.</strong></p>
+    </div>
+  </aside>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
