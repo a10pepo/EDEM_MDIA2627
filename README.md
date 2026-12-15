@@ -608,7 +608,7 @@ Entregas Grupo MDIA A
 </tr>
 </table>
 
-Last Checked: 2026-12-15 09:57:15
+Last Checked: 2026-12-15 09:58:21
 
 Entregas Grupo MDIA B
 <table>
@@ -819,7 +819,7 @@ Entregas Grupo MDIA B
 <td>❌</td>
 <td>❌</td>
 <td>❌</td>
-<td>❌</td>
+<td>✅</td>
 <td>❌</td>
 <td>❌</td>
 <td>❌</td>
@@ -1134,7 +1134,7 @@ Entregas Grupo MDIA B
 </tr>
 </table>
 
-Last Checked: 2026-12-15 09:57:15
+Last Checked: 2026-12-15 09:58:21
 
 Entregas Grupo MDES
 <table>
@@ -1340,4 +1340,4 @@ Entregas Grupo MDES
 </tr>
 </table>
 
-Last Checked: 2026-12-15 09:57:15
+Last Checked: 2026-12-15 09:58:21
