@@ -1,0 +1,14 @@
+{
+  "header": { "gtfsRealtimeVersion": "2.0", "timestamp": "1794494720" },
+  "entity": [
+    { "id": "VP_T0001", "vehicle": { "trip": { "tripId": "T000112026-11-12" }, "position": { "latitude": 40.4066, "longitude": -3.6892 }, "currentStatus": "IN_TRANSIT_TO", "stopId": "S0001", "vehicle": { "id": "T0001", "label": "T0001" } } },
+    { "id": "VP_T0002", "vehicle": { "trip": { "tripId": "T000212026-11-12" }, "position": { "latitude": 40.4111, "longitude": -3.6892 }, "currentStatus": "IN_TRANSIT_TO", "stopId": "S0001", "vehicle": { "id": "T0002", "label": "T0002" } } },
+    { "id": "VP_T0003", "vehicle": { "trip": { "tripId": "T000312026-11-12" }, "position": { "latitude": 41.3792, "longitude": 2.1402 }, "currentStatus": "STOPPED_AT", "stopId": "S0002", "vehicle": { "id": "T0003", "label": "T0003" } } },
+    { "id": "VP_T0003", "vehicle": { "trip": { "tripId": "T000322026-11-12" }, "position": { "latitude": 41.3792, "longitude": 2.1402 }, "currentStatus": "STOPPED_AT", "stopId": "S0002", "vehicle": { "id": "T0003", "label": "T0003" } } },
+    { "id": "VP_T0004", "vehicle": { "trip": { "tripId": "T000412026-11-12" }, "position": { "latitude": 39.4699, "longitude": -0.3763 }, "currentStatus": "IN_TRANSIT_TO", "vehicle": { "id": "T0004", "label": "T0004" } } },
+    { "id": "VP_T0005", "vehicle": { "trip": { "tripId": "T000512026-11-12" }, "position": { "latitude": 39.4699, "longitude": -0.3763 }, "currentStatus": "IN_TRANSIT_TO", "vehicle": { "id": "T0005", "label": "T0005" } } },
+    { "id": "VP_T0006", "vehicle": { "trip": { "tripId": "T000612026-11-12" }, "currentStatus": "IN_TRANSIT_TO", "vehicle": { "id": "T0006", "label": "T0006" } } },
+    { "id": "VP_T0007", "vehicle": { "trip": { "tripId": "T000712026-11-12" }, "position": { "latitude": 999, "longitude": -3.7 }, "vehicle": { "id": "T0007", "label": "T0007" } } },
+    { "id": "VP_T0008", "vehicle": { "trip": { "tripId": "T000812026-11-12" }, "position": { "latitude": "37.39", "longitude": -5.98 }, "vehicle": { "id": "T0008", "label": "T0008" } } }
+  ]
+}
